@@ -4,6 +4,7 @@
   <a href="https://github.com/pschmitt/monarch/actions/workflows/ci.yml"><img src="https://github.com/pschmitt/monarch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://nixbot.brkn.lol/repos/github/pschmitt/monarch"><img src="https://nixbot.brkn.lol/repos/github/pschmitt/monarch/badge.svg?branch=main" alt="nixbot"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
+  <a href="https://build.brkn.lol/badge/monarch"><img src="https://build.brkn.lol/badge/monarch.svg" alt="circus"></a>
 </p>
 
 <h1 align="center">Monarch</h1>
