@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.svg" alt="Monarch" width="320"></p>
+<p align="center"><img src=".github/logo.svg" alt="Monarch" width="320"></p>
 
 <p align="center">
   <a href="https://github.com/pschmitt/monarch/actions/workflows/ci.yml"><img src="https://github.com/pschmitt/monarch/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
