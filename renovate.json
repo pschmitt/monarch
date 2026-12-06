@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", ":semanticCommitsDisabled"],
+  "extends": ["github>pschmitt/ci-workflows//renovate/automerge-non-major", "config:recommended", ":semanticCommitsDisabled"],
   "nix": { "enabled": true },
   "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on monday"] },
   "packageRules": [
