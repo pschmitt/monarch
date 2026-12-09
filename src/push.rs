@@ -69,14 +69,13 @@ async fn push_one(
     payload: &[u8],
 ) -> Result<()> {
     let p256dh = URL_SAFE_NO_PAD.decode(&sub.p256dh)?;
-    let auth = URL_SAFE_NO_PAD.decode(&sub.auth)?;
-    if auth.len() != 16 {
+    let Ok(auth) = Auth::try_from(URL_SAFE_NO_PAD.decode(&sub.auth)?.as_slice()) else {
         bail!("subscription has an invalid auth secret");
-    }
+    };
     let request = WebPushBuilder::new(
         sub.endpoint.parse().context("invalid push endpoint")?,
         PublicKey::from_sec1_bytes(&p256dh).context("invalid p256dh key")?,
-        Auth::clone_from_slice(&auth),
+        auth,
     )
     .with_vapid(kp, contact)
     .build(payload.to_vec())
