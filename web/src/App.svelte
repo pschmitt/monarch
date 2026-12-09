@@ -23,6 +23,7 @@
   import CharacterHosts from "./pages/character/Hosts.svelte";
   import CharacterServices from "./pages/character/Services.svelte";
   import CharacterEvents from "./pages/character/Events.svelte";
+  import MmonitOverview from "./pages/mmonit/Overview.svelte";
 
   refreshSession();
   onUnauthorized(() => {
@@ -100,7 +101,7 @@
     {#key router.route.name === "host" || router.route.name === "service" ? router.route.path.split("/").slice(0, 3).join("/") + router.route.name : router.route.name}
       <div class="animate-in">
         {#if router.route.name === "overview"}
-          {#if theme.style === "character"}<CharacterOverview />{:else}<Overview />{/if}
+          {#if theme.style === "character"}<CharacterOverview />{:else if theme.style === "mmonit"}<MmonitOverview />{:else}<Overview />{/if}
         {:else if router.route.name === "hosts"}
           {#if theme.style === "character"}<CharacterHosts />{:else}<Hosts />{/if}
         {:else if router.route.name === "services"}

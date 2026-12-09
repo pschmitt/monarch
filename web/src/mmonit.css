@@ -1,121 +1,470 @@
+/* "M/Monit" style: modeled on the M/Monit 4 web UI. A grey top bar with a
+   centered segmented navigation, a black page, large grey page titles and
+   rounded panels whose centered headings sit on a darker band. Status colors
+   are the flat green, orange and red of M/Monit's charts. */
+
 :root[data-style="mmonit"] {
-  --font-sans: "Source Sans 3 Variable", system-ui, sans-serif;
-  --mn-bg: #242629;
-  --mn-bg-2: var(--mn-bg);
-  --mn-surface: #303337;
-  --mn-surface-solid: var(--mn-surface);
-  --mn-surface-2: #3a3e43;
-  --mn-surface-hover: #3c4651;
-  --mn-line: #484d53;
-  --mn-line-strong: #606870;
-  --mn-fg: #f0f2f4;
-  --mn-fg-2: #c5cbd1;
-  --mn-fg-3: #a5afb9;
-  --mn-accent: #80baff;
-  --mn-accent-2: var(--mn-accent);
-  --mn-accent-fill: #1d64aa;
-  --mn-ok: #58d696;
-  --mn-warn: #ffc66b;
-  --mn-bad: #ff9587;
-  --mn-info: var(--mn-accent);
-  --mn-muted: var(--mn-fg-3);
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mn-bg: #000000;
+  --mn-bg-2: #000000;
+  --mn-surface: #202022;
+  --mn-surface-solid: #202022;
+  --mn-surface-2: #18181a;
+  --mn-surface-hover: #2a2a2d;
+  --mn-line: #2e2e31;
+  --mn-line-strong: #444448;
+  --mn-fg: #e8e8e8;
+  --mn-fg-2: #b9b9bc;
+  --mn-fg-3: #8e8e93;
+  --mn-accent: #1a7cf2;
+  --mn-accent-2: #1a7cf2;
+  --mn-accent-fill: #1a7cf2;
+  --mn-accent-fg: #ffffff;
+  --mn-ok: #2ecc71;
+  --mn-warn: #f39c12;
+  --mn-bad: #e74c3c;
+  --mn-info: #3498db;
+  --mn-muted: #8e8e93;
   --mn-glow-1: transparent;
   --mn-glow-2: transparent;
-  --mn-glass: var(--mn-surface);
+  --mn-glass: #202022;
   --mn-shadow: none;
-  --mn-chart-grid: var(--mn-line);
-  --mn-chart-axis: var(--mn-fg-3);
-  --mn-stripe: #343e49;
-  --mn-pie-ok: #179450;
-  --mn-pie-warn: #a45b08;
-  --mn-pie-bad: #b63d32;
+  --mn-chart-grid: #333336;
+  --mn-chart-axis: #8e8e93;
+  /* M/Monit's own chrome: the same grey top bar in both modes */
+  --mm-bar-top: #48484b;
+  --mm-bar-bottom: #333336;
+  --mm-tab: #2b2b2d;
+  --mm-tab-active: #1c1c1e;
+  --mm-tab-line: #151517;
+  --mm-title: #c4c4c7;
+  --mm-pie-ok: #2ecc71;
+  --mm-pie-warn: #f39c12;
+  --mm-pie-bad: #c0392b;
+  --mm-alert-warn-bg: #4b3517;
+  --mm-alert-warn-line: #b7861f;
+  --mm-alert-warn-fg: #f4e3c1;
+  --mm-alert-bad-bg: #4d1c1a;
+  --mm-alert-bad-line: #b5392f;
+  --mm-alert-bad-fg: #f6d6d2;
+  --mm-alert-ok-bg: #173a26;
+  --mm-alert-ok-line: #2c8a52;
+  --mm-alert-ok-fg: #d2f1df;
   --radius-lg: 0.25rem;
   --radius-xl: 0.375rem;
   --radius-2xl: 0.375rem;
-  font-family: var(--font-sans);
 }
 
 :root.light[data-style="mmonit"] {
-  --mn-bg: #eff0f4;
+  --mn-bg: #e4e4e6;
+  --mn-bg-2: #e4e4e6;
   --mn-surface: #ffffff;
-  --mn-surface-2: #f6f7fa;
-  --mn-surface-hover: #e0ebf9;
-  --mn-line: #d3d8df;
-  --mn-line-strong: #aab4bf;
-  --mn-fg: #24282d;
-  --mn-fg-2: #454d57;
-  --mn-fg-3: #586370;
-  --mn-accent: #1763ac;
-  --mn-ok: #167645;
-  --mn-warn: #895307;
-  --mn-bad: #a93429;
-  --mn-stripe: #edf4fc;
+  --mn-surface-solid: #ffffff;
+  --mn-surface-2: #f1f1f3;
+  --mn-surface-hover: #ececef;
+  --mn-line: #d4d4d8;
+  --mn-line-strong: #b4b4ba;
+  --mn-fg: #1d1d1f;
+  --mn-fg-2: #48484c;
+  --mn-fg-3: #6e6e73;
+  --mn-accent: #0a64d6;
+  --mn-accent-2: #0a64d6;
+  --mn-accent-fill: #0a64d6;
+  --mn-ok: #1e8e4e;
+  --mn-warn: #b86e00;
+  --mn-bad: #c0392b;
+  --mn-info: #1f6fb5;
+  --mn-glass: #ffffff;
+  --mn-chart-grid: #e2e2e5;
+  --mn-chart-axis: #6e6e73;
+  --mm-title: #5c5c61;
+  --mm-alert-warn-bg: #fdf1dc;
+  --mm-alert-warn-line: #e0a63b;
+  --mm-alert-warn-fg: #5a3c06;
+  --mm-alert-bad-bg: #fbe3e0;
+  --mm-alert-bad-line: #d9564a;
+  --mm-alert-bad-fg: #5e1610;
+  --mm-alert-ok-bg: #e0f4e8;
+  --mm-alert-ok-line: #3fae6c;
+  --mm-alert-ok-fg: #0f4425;
 }
 
-[data-style="mmonit"] :is(.card, .btn) {
-  border-radius: var(--radius-xl);
+/* ------------------------------------------------------------ base */
+
+:root[data-style="mmonit"] {
+  font-family: var(--font-sans);
 }
 
-[data-style="mmonit"] .card {
-  backdrop-filter: none;
-}
-
-[data-style="mmonit"] .card-hover:hover {
-  transform: none;
+:root[data-style="mmonit"] body::before {
+  background: var(--mn-bg);
 }
 
 [data-style="mmonit"] .num {
   font-family: var(--font-sans);
 }
 
-[data-style="mmonit"] .table th,
-.mmonit-panel-title {
+[data-style="mmonit"] .card {
+  border-radius: 6px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-style="mmonit"] .card-hover:hover {
+  transform: none;
+}
+
+/* Card header rows become M/Monit's darker heading band. */
+[data-style="mmonit"] .card > .border-b:first-child {
+  background: var(--mn-surface-2);
+}
+
+[data-style="mmonit"] .card-title {
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+[data-style="mmonit"] .eyebrow {
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-size: 0.8125rem;
+}
+
+[data-style="mmonit"] .text-gradient {
+  background: none;
+  color: var(--mn-ok);
+}
+
+[data-style="mmonit"] .bg-accent-gradient {
+  background: var(--mn-accent);
+}
+
+/* Page titles of the regular pages: larger and in M/Monit's grey. */
+[data-style="mmonit"] .mmonit-main h1 {
+  color: var(--mm-title);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ controls */
+
+[data-style="mmonit"] .btn {
+  border-radius: 5px;
+  border-color: var(--mn-line-strong);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--mn-surface-2) 80%, #fff 8%), var(--mn-surface-2));
+  font-weight: 500;
+}
+
+[data-style="mmonit"] .btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-style="mmonit"] .btn-primary {
+  background: var(--mn-accent);
+  box-shadow: none;
+}
+
+[data-style="mmonit"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--mn-accent) 85%, #fff);
+}
+
+[data-style="mmonit"] .input {
+  border-radius: 4px;
+}
+
+/* ------------------------------------------------------------ tables */
+
+[data-style="mmonit"] .table th {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--mn-fg);
   background: var(--mn-surface-2);
 }
 
 [data-style="mmonit"] .table :is(th, td) {
-  padding-block: 0.45rem;
+  padding-block: 0.55rem;
 }
 
 [data-style="mmonit"] .table tbody tr:nth-child(even):not(:hover) {
-  background: var(--mn-stripe);
+  background: color-mix(in oklab, var(--mn-surface) 92%, var(--mn-fg) 4%);
 }
 
-.mmonit-toolbar {
-  --mn-fg: #f0f2f4;
-  --mn-fg-2: #d7dce1;
-  --mn-fg-3: #c0c8d1;
-  --mn-line: #50575f;
-  --mn-line-strong: #79838e;
-  --mn-surface-2: #363b41;
-  --mn-surface-hover: #424a53;
-  --mn-glass: #282d33;
-  color: var(--mn-fg);
+/* ------------------------------------------------------------ top bar */
+
+.mmonit-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  height: 5rem;
+  padding: 0 1.25rem;
+  color: #f2f2f2;
+  background: linear-gradient(180deg, var(--mm-bar-top), var(--mm-bar-bottom));
+  border-bottom: 1px solid #111;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset;
 }
 
-.mmonit-toolbar nav a {
+.mmonit-header .btn-ghost {
+  color: #e0e0e0;
+}
+
+.mmonit-brand {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.5rem;
-  border-radius: var(--radius-lg);
-  color: var(--mn-fg-2);
-  font-size: 0.875rem;
+}
+
+.mmonit-brand .text-fg {
+  color: #f2f2f2;
+  font-size: 1.125rem;
+}
+
+.mmonit-tabs {
+  justify-self: center;
+  display: none;
+  border: 1px solid var(--mm-tab-line);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+@media (width >= 48rem) {
+  .mmonit-tabs {
+    display: flex;
+  }
+}
+
+.mmonit-tabs a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.6rem;
+  font-size: 1.0625rem;
+  color: #f2f2f2;
+  background: linear-gradient(180deg, #343437, var(--mm-tab));
+  border-left: 1px solid var(--mm-tab-line);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+
+.mmonit-tabs a:first-child {
+  border-left: 0;
+}
+
+.mmonit-tabs a:hover {
+  background: #3c3c40;
+}
+
+.mmonit-tabs a[aria-current="page"] {
+  background: var(--mm-tab-active);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.5) inset;
+}
+
+.mmonit-tab-badge {
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #c0392b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mmonit-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.mmonit-live {
+  display: inline-flex;
+  padding: 0 0.5rem;
+}
+
+.mmonit-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  color: #ececec;
+  transition: background-color 120ms ease;
+}
+
+.mmonit-icon:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+
+/* ------------------------------------------------------------ dashboard */
+
+.mmonit-main {
+  max-width: 1720px;
+}
+
+@media (width >= 64rem) {
+  .mmonit-main {
+    padding: 3rem 4rem;
+  }
+}
+
+.mmonit-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.mmonit-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mmonit-title {
+  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--mm-title);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.mmonit-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  background: var(--mn-accent);
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+}
+
+.mmonit-help:hover {
+  background: color-mix(in oklab, var(--mn-accent) 85%, #fff);
+}
+
+.mmonit-panel {
+  overflow: hidden;
+  border: 1px solid var(--mn-line);
+  border-radius: 6px;
+  background: var(--mn-surface);
+}
+
+.mmonit-panel > h2 {
+  padding: 0.85rem 1rem;
+  text-align: center;
+  font-size: clamp(1.375rem, 2vw, 1.875rem);
+  font-weight: 400;
+  color: var(--mn-fg);
+  background: var(--mn-surface-2);
+  border-bottom: 1px solid var(--mn-line);
+}
+
+.mmonit-panel-body {
+  display: flex;
+  padding: 0.75rem;
+}
+
+@media (width >= 40rem) {
+  .mmonit-panel-body {
+    padding: 1.25rem;
+  }
+}
+
+.mmonit-panel-body.space-y-3 {
+  display: block;
+}
+
+.mmonit-muted {
+  color: var(--mn-fg-3);
+}
+
+.mmonit-chart {
+  width: 100%;
+  height: auto;
+  max-height: 30rem;
+}
+
+.mmonit-pie {
+  max-width: 30rem;
+}
+
+.mmonit-chart text {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  fill: #fff;
+}
+
+.mmonit-chart text.axis {
+  font-size: 14px;
+  fill: var(--mn-chart-axis);
+}
+
+.mmonit-chart .grid {
+  stroke: var(--mn-chart-grid);
+  stroke-width: 1;
+}
+
+.mmonit-chart .fill-ok {
+  fill: var(--mm-pie-ok);
+}
+
+.mmonit-chart .fill-warn {
+  fill: var(--mm-pie-warn);
+}
+
+.mmonit-chart .fill-bad {
+  fill: var(--mm-pie-bad);
+}
+
+.mmonit-chart rect.fill-bad {
+  fill: var(--mn-bad);
+}
+
+.mmonit-alert {
+  display: block;
+  padding: 0.85rem 1.25rem;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.mmonit-alert b {
+  font-weight: 700;
   white-space: nowrap;
 }
 
-.mmonit-toolbar nav a:hover,
-.mmonit-toolbar nav a[aria-current="page"] {
-  background: var(--mn-surface-hover);
-  color: var(--mn-fg);
+a.mmonit-alert:hover {
+  filter: brightness(1.12);
 }
 
-.mmonit-toolbar nav a[aria-current="page"] {
-  box-shadow: inset 0 -2px #80baff;
+.mmonit-alert.warn {
+  background: var(--mm-alert-warn-bg);
+  border-color: var(--mm-alert-warn-line);
+  color: var(--mm-alert-warn-fg);
 }
 
-.mmonit-nav-count {
-  color: #ffb6ab;
-  font-variant-numeric: tabular-nums;
+.mmonit-alert.bad {
+  background: var(--mm-alert-bad-bg);
+  border-color: var(--mm-alert-bad-line);
+  color: var(--mm-alert-bad-fg);
+}
+
+.mmonit-alert.ok {
+  background: var(--mm-alert-ok-bg);
+  border-color: var(--mm-alert-ok-line);
+  color: var(--mm-alert-ok-fg);
 }

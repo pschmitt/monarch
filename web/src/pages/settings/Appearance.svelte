@@ -6,7 +6,7 @@
   const styleDesc: Record<ThemeStyle, string> = {
     monarch: "Glass surfaces, gradients and glows.",
     simple: "Flat and opaque, inspired by nixbot.",
-    mmonit: "Compact status tables and a host health pie chart.",
+    mmonit: "Modeled on M/Monit: grey top bar, black page, status pie and event bars.",
     character: "A brighter lilac and apricot look, with a spacious navigation shell.",
   };
   const styleIcons: Record<ThemeStyle, typeof Sun> = { simple: Square, monarch: Layers, character: Crown, mmonit: PieChart };

@@ -3,11 +3,10 @@
   import { api } from "../lib/api";
   import type { MonarchEvent, Overview } from "../lib/types";
   import { ago, hostName, kb, mb, pct, serviceTypeLabel, usageTone } from "../lib/format";
-  import { clock, fleet, hostList, theme, toastError, ui } from "../lib/state.svelte";
+  import { clock, fleet, hostList, toastError, ui } from "../lib/state.svelte";
   import { hostHref, serviceHref } from "../lib/router.svelte";
   import Empty from "../lib/components/Empty.svelte";
   import EventRow from "../lib/components/EventRow.svelte";
-  import HostHealthPie from "../lib/components/HostHealthPie.svelte";
   import HostCard from "../lib/components/HostCard.svelte";
   import ServiceIcon from "../lib/components/ServiceIcon.svelte";
   import Skeleton from "../lib/components/Skeleton.svelte";
@@ -97,11 +96,9 @@
   <!-- header -->
   <div class="flex flex-wrap items-end justify-between gap-4">
     <div>
-      {#if theme.style !== "mmonit"}<div class="eyebrow">{greeting}</div>{/if}
+      <div class="eyebrow">{greeting}</div>
       <h1 class="mt-1 text-2xl font-semibold tracking-tight text-fg sm:text-[28px]">
-        {#if theme.style === "mmonit"}
-          Fleet status
-        {:else if !data}
+        {#if !data}
           Fleet overview
         {:else if data.services.failed === 0 && data.services.unmonitored === 0 && hostCounts.offline === 0}
           Everything is <span class="text-gradient">running smoothly</span>
@@ -116,28 +113,23 @@
 
   <!-- KPI tiles -->
   <div class="overview-summary grid auto-rows-fr grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
-    {#if theme.style === "mmonit"}
-      <HostHealthPie healthy={hostHealthSegments[0].count} degraded={hostCounts.degraded} offline={hostCounts.offline} ignored={ignoredHostCount} loading={!data && !fleet.loaded} />
-    {:else}
-      <a href="/hosts" class="summary-card card card-hover flex min-h-[144px] flex-col p-3 sm:p-4" aria-label="Hosts: {hostCounts.online} online of {hostCounts.total}, {hostCounts.degraded} degraded, {hostCounts.offline} offline{ignoredHostCount === null ? "" : `, ${ignoredHostCount} ignored`}">
-        <div class="flex items-center gap-2 text-[13px] font-medium text-fg-2"><Server size={15} class="shrink-0 text-fg-3" />Hosts</div>
-        <div class="mt-2">
-          <div class="flex items-baseline gap-1.5"><span class="num text-2xl font-semibold leading-none tracking-tight text-fg">{hostCounts.online}</span><span class="num text-xs text-fg-3">/ {hostCounts.total}</span></div>
-          <div class="mt-1 text-xs leading-4 text-fg-3">online</div>
-        </div>
-        <div class="mt-2 flex h-1.5 overflow-hidden rounded-full bg-line-strong" role="img" aria-label="Host health: {hostHealthSegments.map((s) => `${s.count} ${s.label.toLowerCase()}`).join(', ')}">
-          {#each hostHealthSegments as segment (segment.label)}
-            <span style="width: {hostCounts.total ? segment.count / hostCounts.total * 100 : 0}%; background: {segment.color}" title="{segment.label}: {segment.count}"></span>
-          {/each}
-        </div>
-        <div class="mt-auto flex flex-wrap gap-x-3 pt-2 text-xs leading-4 text-fg-3">
-          <span class={hostCounts.degraded ? "text-warn" : ""}>{hostCounts.degraded} degraded</span>
-          <span class={hostCounts.offline ? "text-bad" : ""}>{hostCounts.offline} offline</span>
-          {#if ignoredHostCount !== null}<span class="inline-flex items-center gap-1"><EyeOff size={12} />{ignoredHostCount} ignored</span>{/if}
-        </div>
-      </a>
-
-    {/if}
+    <a href="/hosts" class="summary-card card card-hover flex min-h-[144px] flex-col p-3 sm:p-4" aria-label="Hosts: {hostCounts.online} online of {hostCounts.total}, {hostCounts.degraded} degraded, {hostCounts.offline} offline{ignoredHostCount === null ? "" : `, ${ignoredHostCount} ignored`}">
+      <div class="flex items-center gap-2 text-[13px] font-medium text-fg-2"><Server size={15} class="shrink-0 text-fg-3" />Hosts</div>
+      <div class="mt-2">
+        <div class="flex items-baseline gap-1.5"><span class="num text-2xl font-semibold leading-none tracking-tight text-fg">{hostCounts.online}</span><span class="num text-xs text-fg-3">/ {hostCounts.total}</span></div>
+        <div class="mt-1 text-xs leading-4 text-fg-3">online</div>
+      </div>
+      <div class="mt-2 flex h-1.5 overflow-hidden rounded-full bg-line-strong" role="img" aria-label="Host health: {hostHealthSegments.map((s) => `${s.count} ${s.label.toLowerCase()}`).join(', ')}">
+        {#each hostHealthSegments as segment (segment.label)}
+          <span style="width: {hostCounts.total ? segment.count / hostCounts.total * 100 : 0}%; background: {segment.color}" title="{segment.label}: {segment.count}"></span>
+        {/each}
+      </div>
+      <div class="mt-auto flex flex-wrap gap-x-3 pt-2 text-xs leading-4 text-fg-3">
+        <span class={hostCounts.degraded ? "text-warn" : ""}>{hostCounts.degraded} degraded</span>
+        <span class={hostCounts.offline ? "text-bad" : ""}>{hostCounts.offline} offline</span>
+        {#if ignoredHostCount !== null}<span class="inline-flex items-center gap-1"><EyeOff size={12} />{ignoredHostCount} ignored</span>{/if}
+      </div>
+    </a>
 
     <a href="/services" class="summary-card card card-hover flex min-h-[144px] flex-col p-3 sm:p-4" aria-label="Services: {data?.services.ok ?? 0} of {data?.services.total ?? 0} healthy">
       <div class="flex items-center gap-2 text-[13px] font-medium text-fg-2"><CircleCheckBig size={15} class="shrink-0 text-fg-3" />Services</div>

@@ -9,6 +9,7 @@
     LogOut,
     Menu as MenuIcon,
     Moon,
+    Power,
     Search,
     Server,
     Settings,
@@ -117,7 +118,6 @@
     >
       {@render sidebar(false)}
     </aside>
-
   {/if}
 
   <!-- mobile drawer -->
@@ -131,21 +131,43 @@
   {/if}
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <header class:mmonit-toolbar={mmonit} class="sticky top-0 z-30 border-b border-line bg-[var(--mn-glass)] backdrop-blur-xl">
+    {#if mmonit}
+      <header class="mmonit-header">
+        <button class="btn btn-ghost btn-icon md:hidden" aria-label="Open navigation" onclick={() => (ui.mobileNav = true)}><MenuIcon size={18} /></button>
+        <a href="/" class="mmonit-brand" aria-label="Monarch home"><Logo size={34} wordmark /></a>
+        <nav class="mmonit-tabs" aria-label="Main">
+          {#each nav as item (item.href)}
+            <a href={item.href} aria-current={item.active ? "page" : undefined}>
+              {item.label}{#if item.badge > 0}<span class="mmonit-tab-badge">{item.badge}</span>{/if}
+            </a>
+          {/each}
+        </nav>
+        <div class="mmonit-actions">
+          <span class="mmonit-live" role="status" aria-label="Live connection: {liveLabel}" title="Live connection: {liveLabel}"><StatusDot tone={liveTone} size={8} /></span>
+          <button class="mmonit-icon" onclick={() => (ui.palette = true)} aria-label="Search hosts and services"><Search size={20} /></button>
+          <button class="mmonit-icon" onclick={toggleTheme} aria-label="Toggle dark mode">
+            {#if theme.value === "dark"}<Sun size={20} />{:else}<Moon size={20} />{/if}
+          </button>
+          <Menu
+            label="User menu"
+            items={[
+              { label: `Signed in as ${session.me?.user?.username ?? "?"}${session.me?.user?.sso ? " (SSO)" : ""}`, icon: UserRound, disabled: true, onselect: () => {} },
+              { label: "Account settings", icon: Settings, onselect: () => router.go("/settings/profile") },
+              "sep" as const,
+              { label: "Sign out", icon: LogOut, danger: true, onselect: onlogout },
+            ]}
+          >
+            {#snippet trigger()}
+              <span class="mmonit-icon"><Power size={22} /></span>
+            {/snippet}
+          </Menu>
+        </div>
+      </header>
+    {:else}
+    <header class="sticky top-0 z-30 border-b border-line bg-[var(--mn-glass)] backdrop-blur-xl">
       <div class="flex h-16 items-center gap-3 px-4 sm:px-6">
         <button class="btn btn-ghost btn-icon md:hidden" aria-label="Open navigation" onclick={() => (ui.mobileNav = true)}><MenuIcon size={18} /></button>
-        <div class={mmonit ? "" : "md:hidden"}><Logo size={26} /></div>
-        {#if mmonit}
-          <nav class="hidden items-center gap-1 md:flex" aria-label="Main">
-            {#each nav as item (item.href)}
-              <a href={item.href} aria-current={item.active ? "page" : undefined}>
-                <item.icon size={15} aria-hidden="true" />
-                <span>{item.label}</span>
-                {#if item.badge > 0}<span class="mmonit-nav-count">{item.badge}</span>{/if}
-              </a>
-            {/each}
-          </nav>
-        {/if}
+        <div class="md:hidden"><Logo size={26} /></div>
 
         <button
           class="group flex h-10 min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface-2/70 px-3 text-left text-[13px] text-fg-3 transition-colors hover:border-line-strong hover:text-fg-2"
@@ -157,12 +179,6 @@
         </button>
 
         <div class="ml-auto flex items-center gap-1.5">
-          {#if mmonit}
-            <span class="hidden items-center gap-1.5 px-2 text-xs text-fg-2 lg:inline-flex" role="status" aria-label="Live connection: {liveLabel}">
-              <StatusDot tone={liveTone} size={7} />
-              {liveLabel}
-            </span>
-          {/if}
           <button class="btn btn-ghost btn-icon" onclick={toggleTheme} aria-label="Toggle dark mode">
             {#if theme.value === "dark"}<Sun size={17} />{:else}<Moon size={17} />{/if}
           </button>
@@ -182,8 +198,9 @@
         </div>
       </div>
     </header>
+    {/if}
 
-    <main class="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <main class:mmonit-main={mmonit} class="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       {@render children()}
     </main>
   </div>
