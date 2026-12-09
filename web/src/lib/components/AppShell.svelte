@@ -52,7 +52,8 @@
   const liveTone = $derived(fleet.status === "live" ? "ok" : fleet.status === "connecting" ? "warn" : "bad");
   const liveLabel = $derived(fleet.status === "live" ? "Live" : fleet.status === "connecting" ? "Connecting" : "Offline");
   const character = $derived(theme.style === "character");
-  const collapsed = $derived(!character && ui.sidebarCollapsed);
+  const mmonit = $derived(theme.style === "mmonit");
+  const collapsed = $derived(!character && !mmonit && ui.sidebarCollapsed);
 
   $effect(() => {
     void router.route.path;
@@ -107,14 +108,17 @@
 {/snippet}
 
 <div class="flex min-h-dvh {character ? 'character-shell' : ''}">
-  <!-- desktop sidebar -->
-  <aside
-    class="sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-[var(--mn-glass)] backdrop-blur-xl transition-[width] duration-200 md:block {collapsed
-      ? 'w-[72px]'
-      : 'w-60'}"
-  >
-    {@render sidebar(false)}
-  </aside>
+  {#if !mmonit}
+    <!-- desktop sidebar -->
+    <aside
+      class="sticky top-0 hidden h-dvh shrink-0 border-r border-line bg-[var(--mn-glass)] backdrop-blur-xl transition-[width] duration-200 md:block {collapsed
+        ? 'w-[72px]'
+        : 'w-60'}"
+    >
+      {@render sidebar(false)}
+    </aside>
+
+  {/if}
 
   <!-- mobile drawer -->
   {#if ui.mobileNav}
@@ -127,10 +131,21 @@
   {/if}
 
   <div class="flex min-w-0 flex-1 flex-col">
-    <header class="sticky top-0 z-30 border-b border-line bg-[var(--mn-glass)] backdrop-blur-xl">
+    <header class:mmonit-toolbar={mmonit} class="sticky top-0 z-30 border-b border-line bg-[var(--mn-glass)] backdrop-blur-xl">
       <div class="flex h-16 items-center gap-3 px-4 sm:px-6">
         <button class="btn btn-ghost btn-icon md:hidden" aria-label="Open navigation" onclick={() => (ui.mobileNav = true)}><MenuIcon size={18} /></button>
-        <div class="md:hidden"><Logo size={26} /></div>
+        <div class={mmonit ? "" : "md:hidden"}><Logo size={26} /></div>
+        {#if mmonit}
+          <nav class="hidden items-center gap-1 md:flex" aria-label="Main">
+            {#each nav as item (item.href)}
+              <a href={item.href} aria-current={item.active ? "page" : undefined}>
+                <item.icon size={15} aria-hidden="true" />
+                <span>{item.label}</span>
+                {#if item.badge > 0}<span class="mmonit-nav-count">{item.badge}</span>{/if}
+              </a>
+            {/each}
+          </nav>
+        {/if}
 
         <button
           class="group flex h-10 min-w-0 max-w-md flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface-2/70 px-3 text-left text-[13px] text-fg-3 transition-colors hover:border-line-strong hover:text-fg-2"
@@ -142,6 +157,12 @@
         </button>
 
         <div class="ml-auto flex items-center gap-1.5">
+          {#if mmonit}
+            <span class="hidden items-center gap-1.5 px-2 text-xs text-fg-2 lg:inline-flex" role="status" aria-label="Live connection: {liveLabel}">
+              <StatusDot tone={liveTone} size={7} />
+              {liveLabel}
+            </span>
+          {/if}
           <button class="btn btn-ghost btn-icon" onclick={toggleTheme} aria-label="Toggle dark mode">
             {#if theme.value === "dark"}<Sun size={17} />{:else}<Moon size={17} />{/if}
           </button>

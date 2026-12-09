@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { Check, Moon, Sun, Square, Layers, Crown, Hash, CircleDot, Activity, Server, ListChecks } from "@lucide/svelte";
+  import { Check, Moon, Sun, Square, Layers, Crown, Hash, CircleDot, Activity, Server, ListChecks, PieChart } from "@lucide/svelte";
   import { faviconPreference, setFaviconCountSource, setFaviconMode, type FaviconCountSource, type FaviconMode } from "../../lib/favicon.svelte";
-  import { setTheme, setThemeStyle, theme, themeStyles, type Theme } from "../../lib/state.svelte";
+  import { setTheme, setThemeStyle, theme, themeStyles, type Theme, type ThemeStyle } from "../../lib/state.svelte";
 
-  const styleDesc: Record<string, string> = {
+  const styleDesc: Record<ThemeStyle, string> = {
     monarch: "Glass surfaces, gradients and glows.",
     simple: "Flat and opaque, inspired by nixbot.",
+    mmonit: "Compact status tables and a host health pie chart.",
     character: "A brighter lilac and apricot look, with a spacious navigation shell.",
   };
-  const styleIcons: Record<string, typeof Sun> = { simple: Square, monarch: Layers, character: Crown };
+  const styleIcons: Record<ThemeStyle, typeof Sun> = { simple: Square, monarch: Layers, character: Crown, mmonit: PieChart };
   const modes: { id: Theme; label: string; icon: typeof Sun }[] = [
     { id: "dark", label: "Dark", icon: Moon },
     { id: "light", label: "Light", icon: Sun },

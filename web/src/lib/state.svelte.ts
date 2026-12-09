@@ -32,14 +32,15 @@ setInterval(() => (clock.now = Date.now() / 1000), 1000);
 export type Theme = "dark" | "light";
 // The style is independent of dark/light mode. Simple remains the default;
 // Monarch uses glass and gradients, while Character adds the lilac dashboard.
-export type ThemeStyle = "monarch" | "simple" | "character";
+export type ThemeStyle = "monarch" | "simple" | "character" | "mmonit";
 export const themeStyles: { id: ThemeStyle; label: string }[] = [
   { id: "simple", label: "Simple" },
   { id: "monarch", label: "Monarch" },
   { id: "character", label: "Character" },
+  { id: "mmonit", label: "M/Monit" },
 ];
 const isThemeStyle = (value: string | null): value is ThemeStyle =>
-  value === "simple" || value === "monarch" || value === "character";
+  themeStyles.some((style) => style.id === value);
 function initialTheme(): Theme {
   try {
     return localStorage.getItem("monarch.theme") === "light" ? "light" : "dark";

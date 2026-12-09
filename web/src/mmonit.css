@@ -1,0 +1,121 @@
+:root[data-style="mmonit"] {
+  --font-sans: "Source Sans 3 Variable", system-ui, sans-serif;
+  --mn-bg: #242629;
+  --mn-bg-2: var(--mn-bg);
+  --mn-surface: #303337;
+  --mn-surface-solid: var(--mn-surface);
+  --mn-surface-2: #3a3e43;
+  --mn-surface-hover: #3c4651;
+  --mn-line: #484d53;
+  --mn-line-strong: #606870;
+  --mn-fg: #f0f2f4;
+  --mn-fg-2: #c5cbd1;
+  --mn-fg-3: #a5afb9;
+  --mn-accent: #80baff;
+  --mn-accent-2: var(--mn-accent);
+  --mn-accent-fill: #1d64aa;
+  --mn-ok: #58d696;
+  --mn-warn: #ffc66b;
+  --mn-bad: #ff9587;
+  --mn-info: var(--mn-accent);
+  --mn-muted: var(--mn-fg-3);
+  --mn-glow-1: transparent;
+  --mn-glow-2: transparent;
+  --mn-glass: var(--mn-surface);
+  --mn-shadow: none;
+  --mn-chart-grid: var(--mn-line);
+  --mn-chart-axis: var(--mn-fg-3);
+  --mn-stripe: #343e49;
+  --mn-pie-ok: #179450;
+  --mn-pie-warn: #a45b08;
+  --mn-pie-bad: #b63d32;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.375rem;
+  font-family: var(--font-sans);
+}
+
+:root.light[data-style="mmonit"] {
+  --mn-bg: #eff0f4;
+  --mn-surface: #ffffff;
+  --mn-surface-2: #f6f7fa;
+  --mn-surface-hover: #e0ebf9;
+  --mn-line: #d3d8df;
+  --mn-line-strong: #aab4bf;
+  --mn-fg: #24282d;
+  --mn-fg-2: #454d57;
+  --mn-fg-3: #586370;
+  --mn-accent: #1763ac;
+  --mn-ok: #167645;
+  --mn-warn: #895307;
+  --mn-bad: #a93429;
+  --mn-stripe: #edf4fc;
+}
+
+[data-style="mmonit"] :is(.card, .btn) {
+  border-radius: var(--radius-xl);
+}
+
+[data-style="mmonit"] .card {
+  backdrop-filter: none;
+}
+
+[data-style="mmonit"] .card-hover:hover {
+  transform: none;
+}
+
+[data-style="mmonit"] .num {
+  font-family: var(--font-sans);
+}
+
+[data-style="mmonit"] .table th,
+.mmonit-panel-title {
+  color: var(--mn-fg);
+  background: var(--mn-surface-2);
+}
+
+[data-style="mmonit"] .table :is(th, td) {
+  padding-block: 0.45rem;
+}
+
+[data-style="mmonit"] .table tbody tr:nth-child(even):not(:hover) {
+  background: var(--mn-stripe);
+}
+
+.mmonit-toolbar {
+  --mn-fg: #f0f2f4;
+  --mn-fg-2: #d7dce1;
+  --mn-fg-3: #c0c8d1;
+  --mn-line: #50575f;
+  --mn-line-strong: #79838e;
+  --mn-surface-2: #363b41;
+  --mn-surface-hover: #424a53;
+  --mn-glass: #282d33;
+  color: var(--mn-fg);
+}
+
+.mmonit-toolbar nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border-radius: var(--radius-lg);
+  color: var(--mn-fg-2);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.mmonit-toolbar nav a:hover,
+.mmonit-toolbar nav a[aria-current="page"] {
+  background: var(--mn-surface-hover);
+  color: var(--mn-fg);
+}
+
+.mmonit-toolbar nav a[aria-current="page"] {
+  box-shadow: inset 0 -2px #80baff;
+}
+
+.mmonit-nav-count {
+  color: #ffb6ab;
+  font-variant-numeric: tabular-nums;
+}

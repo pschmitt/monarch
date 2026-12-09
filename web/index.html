@@ -20,9 +20,11 @@
         const t = localStorage.getItem("monarch.theme");
         if (t === "light") document.documentElement.classList.replace("dark", "light");
         const style = localStorage.getItem("monarch.theme-style");
-        if (style === "simple" || style === "monarch" || style === "character") document.documentElement.dataset.style = style;
+        if (style === "simple" || style === "monarch" || style === "character" || style === "mmonit") document.documentElement.dataset.style = style;
         if (style === "character") {
           document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#f5f7fa" : "#21172f");
+        } else if (style === "mmonit") {
+          document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t === "light" ? "#eff0f4" : "#242629");
         }
       } catch {}
     </script>
