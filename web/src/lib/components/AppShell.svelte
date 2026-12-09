@@ -134,7 +134,7 @@
     {#if mmonit}
       <header class="mmonit-header">
         <button class="btn btn-ghost btn-icon md:hidden" aria-label="Open navigation" onclick={() => (ui.mobileNav = true)}><MenuIcon size={18} /></button>
-        <a href="/" class="mmonit-brand" aria-label="Monarch home"><Logo size={34} wordmark /></a>
+        <a href="/" class="mmonit-brand" aria-label="Monarch home"><Logo size={30} /></a>
         <nav class="mmonit-tabs" aria-label="Main">
           {#each nav as item (item.href)}
             <a href={item.href} aria-current={item.active ? "page" : undefined}>
@@ -143,10 +143,10 @@
           {/each}
         </nav>
         <div class="mmonit-actions">
-          <span class="mmonit-live" role="status" aria-label="Live connection: {liveLabel}" title="Live connection: {liveLabel}"><StatusDot tone={liveTone} size={8} /></span>
-          <button class="mmonit-icon" onclick={() => (ui.palette = true)} aria-label="Search hosts and services"><Search size={20} /></button>
+          <span class="mmonit-live" role="status" aria-label="Live connection: {liveLabel}" title="Live connection: {liveLabel}"><StatusDot tone={liveTone} size={7} /></span>
+          <button class="mmonit-icon" onclick={() => (ui.palette = true)} aria-label="Search hosts and services"><Search size={17} /></button>
           <button class="mmonit-icon" onclick={toggleTheme} aria-label="Toggle dark mode">
-            {#if theme.value === "dark"}<Sun size={20} />{:else}<Moon size={20} />{/if}
+            {#if theme.value === "dark"}<Sun size={17} />{:else}<Moon size={17} />{/if}
           </button>
           <Menu
             label="User menu"
@@ -158,7 +158,7 @@
             ]}
           >
             {#snippet trigger()}
-              <span class="mmonit-icon"><Power size={22} /></span>
+              <span class="mmonit-icon"><Power size={18} /></span>
             {/snippet}
           </Menu>
         </div>
@@ -203,6 +203,14 @@
     <main class:mmonit-main={mmonit} class="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       {@render children()}
     </main>
+    {#if mmonit}
+      <footer class="mmonit-footer">
+        <span>Monarch, a free dashboard for Monit</span>
+        <a href="https://github.com/pschmitt/monarch" target="_blank" rel="noreferrer">Monarch</a>
+        <a href="https://mmonit.com/monit/" target="_blank" rel="noreferrer">Monit</a>
+        <a href="/settings/about">About</a>
+      </footer>
+    {/if}
   </div>
 </div>
 

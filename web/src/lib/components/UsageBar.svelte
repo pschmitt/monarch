@@ -5,9 +5,9 @@
   const t = $derived(tone ?? usageTone(value));
 </script>
 
-<div class="w-full overflow-hidden rounded-full bg-[var(--mn-line)] tone-{t}" style="height:{height}px">
+<div class="usage-bar w-full overflow-hidden rounded-full bg-[var(--mn-line)] tone-{t}" style="height:{height}px">
   <div
-    class="h-full rounded-full {t === 'ok' ? 'bg-accent-gradient' : 'bg-tone'}"
+    class="usage-fill h-full rounded-full {t === 'ok' ? 'bg-accent-gradient' : 'bg-tone'}"
     style="width:{pct}%; transition: width 600ms cubic-bezier(.2,.7,.2,1)"
   ></div>
 </div>

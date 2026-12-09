@@ -1,98 +1,111 @@
-/* "M/Monit" style: modeled on the M/Monit 4 web UI. A grey top bar with a
-   centered segmented navigation, a black page, large grey page titles and
-   rounded panels whose centered headings sit on a darker band. Status colors
-   are the flat green, orange and red of M/Monit's charts. */
+/* "M/Monit" style, taken from M/Monit 4.3 (docroot/lib/css/styles.css):
+   its #3d3e40 header with the small segmented menu, a 1024px page column,
+   48px page titles, rounded boxes whose centered headings sit on a darker
+   band, YUI-style bordered tables, square/triangle/circle LEDs and its
+   alert boxes. Light and dark follow M/Monit's two appearances. */
 
 :root[data-style="mmonit"] {
-  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --mn-bg: #000000;
-  --mn-bg-2: #000000;
-  --mn-surface: #202022;
-  --mn-surface-solid: #202022;
-  --mn-surface-2: #18181a;
-  --mn-surface-hover: #2a2a2d;
-  --mn-line: #2e2e31;
-  --mn-line-strong: #444448;
-  --mn-fg: #e8e8e8;
-  --mn-fg-2: #b9b9bc;
-  --mn-fg-3: #8e8e93;
-  --mn-accent: #1a7cf2;
-  --mn-accent-2: #1a7cf2;
-  --mn-accent-fill: #1a7cf2;
-  --mn-accent-fg: #ffffff;
-  --mn-ok: #2ecc71;
-  --mn-warn: #f39c12;
-  --mn-bad: #e74c3c;
-  --mn-info: #3498db;
-  --mn-muted: #8e8e93;
-  --mn-glow-1: transparent;
-  --mn-glow-2: transparent;
-  --mn-glass: #202022;
-  --mn-shadow: none;
-  --mn-chart-grid: #333336;
-  --mn-chart-axis: #8e8e93;
-  /* M/Monit's own chrome: the same grey top bar in both modes */
-  --mm-bar-top: #48484b;
-  --mm-bar-bottom: #333336;
-  --mm-tab: #2b2b2d;
-  --mm-tab-active: #1c1c1e;
-  --mm-tab-line: #151517;
-  --mm-title: #c4c4c7;
-  --mm-pie-ok: #2ecc71;
-  --mm-pie-warn: #f39c12;
-  --mm-pie-bad: #c0392b;
-  --mm-alert-warn-bg: #4b3517;
-  --mm-alert-warn-line: #b7861f;
-  --mm-alert-warn-fg: #f4e3c1;
-  --mm-alert-bad-bg: #4d1c1a;
-  --mm-alert-bad-line: #b5392f;
-  --mm-alert-bad-fg: #f6d6d2;
-  --mm-alert-ok-bg: #173a26;
-  --mm-alert-ok-line: #2c8a52;
-  --mm-alert-ok-fg: #d2f1df;
-  --radius-lg: 0.25rem;
-  --radius-xl: 0.375rem;
-  --radius-2xl: 0.375rem;
-}
-
-:root.light[data-style="mmonit"] {
-  --mn-bg: #e4e4e6;
-  --mn-bg-2: #e4e4e6;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  /* M/Monit light appearance */
+  --mn-bg: rgb(242 242 247);
+  --mn-bg-2: rgb(242 242 247);
   --mn-surface: #ffffff;
   --mn-surface-solid: #ffffff;
-  --mn-surface-2: #f1f1f3;
-  --mn-surface-hover: #ececef;
-  --mn-line: #d4d4d8;
-  --mn-line-strong: #b4b4ba;
-  --mn-fg: #1d1d1f;
-  --mn-fg-2: #48484c;
-  --mn-fg-3: #6e6e73;
-  --mn-accent: #0a64d6;
-  --mn-accent-2: #0a64d6;
-  --mn-accent-fill: #0a64d6;
-  --mn-ok: #1e8e4e;
-  --mn-warn: #b86e00;
+  --mn-surface-2: #fafafc;
+  --mn-surface-hover: rgb(0 122 255 / 0.08);
+  --mn-line: rgb(229 229 234);
+  --mn-line-strong: #cccccc;
+  --mn-fg: rgb(44 44 46);
+  --mn-fg-2: rgb(75 86 109);
+  --mn-fg-3: #74747a;
+  --mn-accent: rgb(0 122 255);
+  --mn-accent-2: rgb(0 122 255);
+  --mn-accent-fill: rgb(0 122 255);
+  --mn-accent-fg: #ffffff;
+  --mn-ok: #27ae60;
+  --mn-warn: #f39c12;
   --mn-bad: #c0392b;
-  --mn-info: #1f6fb5;
+  --mn-info: rgb(0 122 255);
+  --mn-muted: #95a4a7;
+  --mn-glow-1: transparent;
+  --mn-glow-2: transparent;
   --mn-glass: #ffffff;
-  --mn-chart-grid: #e2e2e5;
-  --mn-chart-axis: #6e6e73;
-  --mm-title: #5c5c61;
-  --mm-alert-warn-bg: #fdf1dc;
-  --mm-alert-warn-line: #e0a63b;
-  --mm-alert-warn-fg: #5a3c06;
-  --mm-alert-bad-bg: #fbe3e0;
-  --mm-alert-bad-line: #d9564a;
-  --mm-alert-bad-fg: #5e1610;
-  --mm-alert-ok-bg: #e0f4e8;
-  --mm-alert-ok-line: #3fae6c;
-  --mm-alert-ok-fg: #0f4425;
+  --mn-shadow: none;
+  --mn-chart-grid: rgb(229 229 234);
+  --mn-chart-axis: #74747a;
+  --mm-th: linear-gradient(to bottom, #ffffff, #ebebf0);
+  --mm-row-even: #ffffff;
+  --mm-row-odd: #f7f7f9;
+  --mm-table-line: #cccccc;
+  --mm-btn: linear-gradient(to bottom, #ffffff, #e6e6e6);
+  --mm-btn-hover: #e6e6e6;
+  --mm-btn-fg: #333333;
+  --mm-btn-line: #cccccc;
+  --mm-alert-fg: #c09853;
+  --mm-alert-bg: #fcf8e3;
+  --mm-alert-line: #fbeed5;
+  --mm-error-fg: #c0392b;
+  --mm-error-bg: #f2dede;
+  --mm-error-line: #eed3d7;
+  --mm-track: rgb(214 214 214 / 0.434);
+  /* chart colors are the same in both appearances */
+  --mm-ok: #2ecc71;
+  --mm-warn: #f39c12;
+  --mm-bad: #c0392b;
+  --mm-bar-bad: #e74c3c;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+  color-scheme: light;
+}
+
+:root.dark[data-style="mmonit"] {
+  /* M/Monit dark appearance */
+  --mn-bg: #000000;
+  --mn-bg-2: #000000;
+  --mn-surface: rgb(28 28 30);
+  --mn-surface-solid: rgb(28 28 30);
+  --mn-surface-2: #101011;
+  --mn-surface-hover: rgb(0 122 255 / 0.5);
+  --mn-line: rgb(44 44 46 / 0.6);
+  --mn-line-strong: #2c2c2e;
+  --mn-fg: rgb(174 174 178);
+  --mn-fg-2: rgb(174 174 178);
+  --mn-fg-3: rgb(142 142 147);
+  --mn-accent: rgb(10 132 255);
+  --mn-accent-2: rgb(10 132 255);
+  --mn-accent-fill: #007aff;
+  --mn-ok: #2ecc71;
+  --mn-bad: #ff453a;
+  --mn-glass: rgb(28 28 30);
+  --mn-chart-grid: #2c2c2e;
+  --mn-chart-axis: rgb(142 142 147);
+  --mm-th: #101011;
+  --mm-row-even: #1c1c1e;
+  --mm-row-odd: #272729;
+  --mm-table-line: #2c2c2e;
+  --mm-btn: #545456;
+  --mm-btn-hover: #434345;
+  --mm-btn-fg: #ffffff;
+  --mm-btn-line: transparent;
+  --mm-alert-fg: #ffdf80;
+  --mm-alert-bg: rgb(204 119 0 / 0.3);
+  --mm-alert-line: rgb(255 149 0 / 0.4);
+  --mm-error-fg: #ff9d98;
+  --mm-error-bg: rgb(204 47 38 / 0.3);
+  --mm-error-line: rgb(255 59 48 / 0.4);
+  --mm-track: #e5e5ea;
+  color-scheme: dark;
 }
 
 /* ------------------------------------------------------------ base */
 
 :root[data-style="mmonit"] {
   font-family: var(--font-sans);
+}
+
+:root[data-style="mmonit"] body {
+  font-size: 16px;
 }
 
 :root[data-style="mmonit"] body::before {
@@ -103,31 +116,9 @@
   font-family: var(--font-sans);
 }
 
-[data-style="mmonit"] .card {
-  border-radius: 6px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-[data-style="mmonit"] .card-hover:hover {
-  transform: none;
-}
-
-/* Card header rows become M/Monit's darker heading band. */
-[data-style="mmonit"] .card > .border-b:first-child {
-  background: var(--mn-surface-2);
-}
-
-[data-style="mmonit"] .card-title {
-  font-size: 1rem;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-[data-style="mmonit"] .eyebrow {
-  letter-spacing: 0.02em;
-  text-transform: none;
-  font-size: 0.8125rem;
+[data-style="mmonit"] a.text-accent,
+[data-style="mmonit"] .text-accent {
+  color: var(--mn-accent);
 }
 
 [data-style="mmonit"] .text-gradient {
@@ -139,96 +130,244 @@
   background: var(--mn-accent);
 }
 
-/* Page titles of the regular pages: larger and in M/Monit's grey. */
-[data-style="mmonit"] .mmonit-main h1 {
-  color: var(--mm-title);
+[data-style="mmonit"] .eyebrow {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Page titles: M/Monit's h1 is 48px on a 64px line with 40px above and
+   below. Applies to every page's own title. */
+.mmonit-main h1 {
+  font-size: 48px !important;
+  line-height: 64px;
   font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--mn-fg) !important;
+}
+
+.mmonit-main h1 svg {
+  display: none;
+}
+
+/* ------------------------------------------------------------ boxes */
+
+[data-style="mmonit"] .card {
+  border-radius: 8px;
+  border-color: var(--mn-line);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+[data-style="mmonit"] .card-hover:hover {
+  transform: none;
+  background-image: linear-gradient(to bottom, var(--mn-surface), var(--mn-line));
+}
+
+/* Card header rows become the box title band. */
+[data-style="mmonit"] .card > .border-b:first-child {
+  background: var(--mn-surface-2);
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+[data-style="mmonit"] .card-title {
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 /* ------------------------------------------------------------ controls */
 
 [data-style="mmonit"] .btn {
-  border-radius: 5px;
-  border-color: var(--mn-line-strong);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--mn-surface-2) 80%, #fff 8%), var(--mn-surface-2));
-  font-weight: 500;
+  height: 2rem;
+  border-radius: 4px;
+  border: 1px solid var(--mm-btn-line);
+  background: var(--mm-btn);
+  color: var(--mm-btn-fg);
+  font-size: 14px;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+[data-style="mmonit"] .btn:hover:not(:disabled) {
+  background: var(--mm-btn-hover);
 }
 
 [data-style="mmonit"] .btn-ghost {
   background: transparent;
   border-color: transparent;
+  color: var(--mn-fg-2);
+}
+
+[data-style="mmonit"] .btn-ghost:hover:not(:disabled) {
+  background: var(--mm-btn-hover);
 }
 
 [data-style="mmonit"] .btn-primary {
-  background: var(--mn-accent);
-  box-shadow: none;
+  background: #007aff;
+  border-color: transparent;
+  color: #fff;
 }
 
 [data-style="mmonit"] .btn-primary:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--mn-accent) 85%, #fff);
+  background: #1a87ff;
+}
+
+[data-style="mmonit"] .btn-danger {
+  background: #db2a2f;
+  border-color: transparent;
+  color: #fff;
 }
 
 [data-style="mmonit"] .input {
   border-radius: 4px;
 }
 
+/* M/Monit's search fields are pills. */
+[data-style="mmonit"] input[type="search"].input,
+[data-style="mmonit"] input.input[placeholder^="Filter"],
+[data-style="mmonit"] input.input[placeholder^="Search"] {
+  border-radius: 15px;
+}
+
 /* ------------------------------------------------------------ tables */
 
+[data-style="mmonit"] .table {
+  font-size: 16px;
+  border: 1px solid var(--mm-table-line);
+  border-radius: 6px;
+  border-collapse: separate;
+}
+
+[data-style="mmonit"] .card > .table,
+[data-style="mmonit"] .card .table {
+  border: 0;
+}
+
 [data-style="mmonit"] .table th {
-  font-size: 0.8125rem;
+  background: var(--mm-th);
+  color: var(--mn-fg);
+  font-size: 16px;
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
+  text-align: center;
+  border-bottom: 1px solid var(--mm-table-line);
+}
+
+[data-style="mmonit"] .table th :is(button, span) {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 16px;
   color: var(--mn-fg);
-  background: var(--mn-surface-2);
 }
 
 [data-style="mmonit"] .table :is(th, td) {
-  padding-block: 0.55rem;
+  padding: 0.35rem 0.6rem;
+  border-bottom: 0;
+  white-space: nowrap;
 }
 
-[data-style="mmonit"] .table tbody tr:nth-child(even):not(:hover) {
-  background: color-mix(in oklab, var(--mn-surface) 92%, var(--mn-fg) 4%);
+[data-style="mmonit"] .table :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--mm-table-line);
 }
 
-/* ------------------------------------------------------------ top bar */
+[data-style="mmonit"] .table tbody tr:nth-child(odd) {
+  background: var(--mm-row-even);
+}
+
+[data-style="mmonit"] .table tbody tr:nth-child(even) {
+  background: var(--mm-row-odd);
+}
+
+[data-style="mmonit"] .table tbody tr:hover {
+  background: var(--mn-surface-hover);
+}
+
+/* ------------------------------------------------------------ status LEDs */
+
+/* M/Monit marks failed with a red square, warnings with an orange triangle
+   and ok with a green circle; nothing pulses. */
+[data-style="mmonit"] .status-dot-ping {
+  display: none;
+}
+
+[data-style="mmonit"] .status-dot-led {
+  box-shadow: none !important;
+}
+
+[data-style="mmonit"] .status-dot.tone-ok .status-dot-led {
+  background: #00c853;
+}
+
+[data-style="mmonit"] .status-dot.tone-bad .status-dot-led {
+  border-radius: 1px;
+  background: #e53b2c;
+  transform: scale(0.85);
+}
+
+[data-style="mmonit"] .status-dot.tone-warn .status-dot-led {
+  border-radius: 0;
+  background: #f5c400;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* ------------------------------------------------------------ usage bars */
+
+[data-style="mmonit"] .usage-bar {
+  background: var(--mm-track);
+  border-radius: 3px;
+}
+
+[data-style="mmonit"] .usage-fill {
+  border-radius: 0;
+}
+
+[data-style="mmonit"] .usage-bar.tone-ok .usage-fill {
+  background: #2ecc71;
+}
+
+/* ------------------------------------------------------------ header */
 
 .mmonit-header {
   position: sticky;
   top: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 1rem;
-  height: 5rem;
-  padding: 0 1.25rem;
-  color: #f2f2f2;
-  background: linear-gradient(180deg, var(--mm-bar-top), var(--mm-bar-bottom));
-  border-bottom: 1px solid #111;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset;
+  height: 55px;
+  padding: 0 12px 0 8px;
+  background: #3d3e40;
+  border-bottom: 1px solid #000;
+  color: #e5e5e5;
 }
 
 .mmonit-header .btn-ghost {
-  color: #e0e0e0;
+  color: #e5e5e5;
+  justify-self: start;
 }
 
 .mmonit-brand {
-  display: flex;
+  display: none;
   align-items: center;
+  justify-self: start;
 }
 
-.mmonit-brand .text-fg {
-  color: #f2f2f2;
-  font-size: 1.125rem;
+@media (width >= 48rem) {
+  .mmonit-brand {
+    display: flex;
+  }
 }
 
 .mmonit-tabs {
-  justify-self: center;
   display: none;
-  border: 1px solid var(--mm-tab-line);
-  border-radius: 6px;
+  grid-column: 2;
+  border: 1px solid #000;
+  border-radius: 5px;
+  box-shadow: 0 1px 0 #555;
   overflow: hidden;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08);
 }
 
 @media (width >= 48rem) {
@@ -240,85 +379,109 @@
 .mmonit-tabs a {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 1.6rem;
-  font-size: 1.0625rem;
-  color: #f2f2f2;
-  background: linear-gradient(180deg, #343437, var(--mm-tab));
-  border-left: 1px solid var(--mm-tab-line);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset;
+  gap: 6px;
+  height: 28px;
+  padding: 0 24px;
+  font: 13px/28px "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color: #e5e5e5;
+  text-shadow: #000 0 -1px 0;
+  background: linear-gradient(#555555, #333333);
+  border-left: 1px solid #111;
   white-space: nowrap;
-  transition: background-color 120ms ease;
 }
 
 .mmonit-tabs a:first-child {
   border-left: 0;
 }
 
-.mmonit-tabs a:hover {
-  background: #3c3c40;
+.mmonit-tabs a:active {
+  background: linear-gradient(#333333, #444444);
 }
 
 .mmonit-tabs a[aria-current="page"] {
-  background: var(--mm-tab-active);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.5) inset;
+  background: #333;
 }
 
 .mmonit-tab-badge {
-  min-width: 1.25rem;
-  padding: 0 0.35rem;
-  border-radius: 999px;
-  background: #c0392b;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #e53b2c;
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1.25rem;
+  line-height: 16px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
+  text-shadow: none;
 }
 
 .mmonit-actions {
+  grid-column: 3;
+  justify-self: end;
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 2px;
 }
 
 .mmonit-live {
   display: inline-flex;
-  padding: 0 0.5rem;
+  padding: 0 8px;
 }
 
 .mmonit-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 999px;
-  color: #ececec;
-  transition: background-color 120ms ease;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: #fff;
+  transition: background-color 0.2s ease;
 }
 
 .mmonit-icon:hover {
-  background: rgb(255 255 255 / 0.08);
+  background: #000;
 }
 
-/* ------------------------------------------------------------ dashboard */
+/* ------------------------------------------------------------ page */
 
 .mmonit-main {
-  max-width: 1720px;
+  max-width: 1040px !important;
+  padding: 0 8px 40px !important;
 }
 
-@media (width >= 64rem) {
-  .mmonit-main {
-    padding: 3rem 4rem;
-  }
+.mmonit-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 0 2em 12px;
+  font-size: 11px;
+  color: var(--mn-fg);
+}
+
+.mmonit-footer > * + * {
+  margin-left: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--mn-fg-3);
+}
+
+.mmonit-footer a {
+  color: var(--mn-fg-3);
+}
+
+.mmonit-footer a:hover {
+  color: var(--mn-accent);
+}
+
+/* Regular pages get M/Monit's title spacing at the top. */
+.mmonit-main > div > :first-child {
+  padding-top: 40px;
 }
 
 .mmonit-page {
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 20px;
 }
 
 .mmonit-page-head {
@@ -326,65 +489,83 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-}
-
-.mmonit-title {
-  font-size: clamp(2.25rem, 4.5vw, 3.5rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: var(--mm-title);
-  text-shadow: 0 1px 0 rgb(255 255 255 / 0.12);
+  padding: 0 0 20px;
 }
 
 .mmonit-help {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 999px;
-  background: var(--mn-accent);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #007aff;
   color: #fff;
-  font-size: 1.5rem;
+  font-size: 18px;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+  line-height: 1;
 }
 
 .mmonit-help:hover {
-  background: color-mix(in oklab, var(--mn-accent) 85%, #fff);
+  background: #1a87ff;
 }
 
-.mmonit-panel {
+.mmonit-row {
+  display: grid;
+  gap: 20px;
+}
+
+@media (width >= 48rem) {
+  .mmonit-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.mmonit-box {
+  display: block;
   overflow: hidden;
   border: 1px solid var(--mn-line);
-  border-radius: 6px;
+  border-radius: 8px;
+  color: var(--mn-fg);
   background: var(--mn-surface);
 }
 
-.mmonit-panel > h2 {
-  padding: 0.85rem 1rem;
+@media (width >= 48rem) {
+  .mmonit-link-box:hover {
+    background-image: linear-gradient(to bottom, var(--mn-surface), var(--mn-line));
+  }
+}
+
+.mmonit-box-title {
   text-align: center;
-  font-size: clamp(1.375rem, 2vw, 1.875rem);
-  font-weight: 400;
-  color: var(--mn-fg);
   background: var(--mn-surface-2);
   border-bottom: 1px solid var(--mn-line);
 }
 
-.mmonit-panel-body {
+.mmonit-box-title h2 {
+  padding: 10px 0;
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 32px;
+}
+
+.mmonit-box-content {
+  padding: 10px 12px;
+}
+
+.mmonit-chart-wrap {
   display: flex;
-  padding: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  margin: 10px;
 }
 
-@media (width >= 40rem) {
-  .mmonit-panel-body {
-    padding: 1.25rem;
+@media (width < 48rem) {
+  .mmonit-chart-wrap {
+    height: 270px;
   }
-}
-
-.mmonit-panel-body.space-y-3 {
-  display: block;
 }
 
 .mmonit-muted {
@@ -393,22 +574,17 @@
 
 .mmonit-chart {
   width: 100%;
-  height: auto;
-  max-height: 30rem;
-}
-
-.mmonit-pie {
-  max-width: 30rem;
+  height: 100%;
 }
 
 .mmonit-chart text {
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 13px;
   fill: #fff;
 }
 
 .mmonit-chart text.axis {
-  font-size: 14px;
+  font-size: 13px;
   fill: var(--mn-chart-axis);
 }
 
@@ -418,53 +594,65 @@
 }
 
 .mmonit-chart .fill-ok {
-  fill: var(--mm-pie-ok);
+  fill: var(--mm-ok);
 }
 
 .mmonit-chart .fill-warn {
-  fill: var(--mm-pie-warn);
+  fill: var(--mm-warn);
 }
 
 .mmonit-chart .fill-bad {
-  fill: var(--mm-pie-bad);
+  fill: var(--mm-bad);
 }
 
-.mmonit-chart rect.fill-bad {
-  fill: var(--mn-bad);
+.mmonit-chart .bar-ok {
+  fill: var(--mm-ok);
 }
 
+.mmonit-chart .bar-bad {
+  fill: var(--mm-bar-bad);
+}
+
+/* Bootstrap 2 alerts as M/Monit colors them. */
 .mmonit-alert {
-  display: block;
-  padding: 0.85rem 1.25rem;
-  border: 1px solid;
+  position: relative;
+  margin-bottom: 20px;
+  padding: 8px 35px 8px 14px;
+  border: 1px solid var(--mm-alert-line);
   border-radius: 4px;
-  font-size: 1.0625rem;
-  line-height: 1.6;
+  color: var(--mm-alert-fg);
+  background: var(--mm-alert-bg);
+  font-size: 16px;
+  line-height: 21px;
+  overflow-wrap: anywhere;
 }
 
-.mmonit-alert b {
+.mmonit-alert:last-child {
+  margin-bottom: 0;
+}
+
+.mmonit-alert.error {
+  color: var(--mm-error-fg);
+  background: var(--mm-error-bg);
+  border-color: var(--mm-error-line);
+}
+
+.mmonit-alert a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.mmonit-alert-close {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  font-size: 20px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 20px;
+  color: inherit;
+  opacity: 0.6;
 }
 
-a.mmonit-alert:hover {
-  filter: brightness(1.12);
-}
-
-.mmonit-alert.warn {
-  background: var(--mm-alert-warn-bg);
-  border-color: var(--mm-alert-warn-line);
-  color: var(--mm-alert-warn-fg);
-}
-
-.mmonit-alert.bad {
-  background: var(--mm-alert-bad-bg);
-  border-color: var(--mm-alert-bad-line);
-  color: var(--mm-alert-bad-fg);
-}
-
-.mmonit-alert.ok {
-  background: var(--mm-alert-ok-bg);
-  border-color: var(--mm-alert-ok-line);
-  color: var(--mm-alert-ok-fg);
+.mmonit-alert-close:hover {
+  opacity: 1;
 }
