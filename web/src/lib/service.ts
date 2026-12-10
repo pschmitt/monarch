@@ -45,11 +45,12 @@ export function keyMetrics(s: Service): Metric[] {
       if (port?.cert_valid_days !== null && port?.cert_valid_days !== undefined) out.push({ label: "Cert", value: `${port.cert_valid_days}d` });
       return out;
     }
-    case "program":
-      return [
-        { label: "Exit", value: d.exit_status === undefined || d.exit_status === null ? "—" : String(d.exit_status) },
-        { label: "Ran", value: d.started ? `${duration(Date.now() / 1000 - d.started, 1)} ago` : "—" },
-      ];
+    case "program": {
+      const exit = { label: "Exit", value: d.exit_status === undefined || d.exit_status === null ? "—" : String(d.exit_status) };
+      const perf = perfdata(s);
+      if (perf.length) return [exit, ...perf.slice(0, 2).map((p) => ({ label: p.label, value: perfValue(p.value, p.unit), percent: p.unit === "%" ? p.value : undefined }))];
+      return [exit, { label: "Ran", value: d.started ? `${duration(Date.now() / 1000 - d.started, 1)} ago` : "—" }];
+    }
     case "file":
       return [
         { label: "Size", value: bytes(d.size) },
@@ -116,7 +117,10 @@ export function chartsFor(s: Service): ChartDef[] {
         },
       ];
     case "program":
-      return [{ title: "Exit status", metrics: [{ key: "exit_status", label: "Exit", color: C.warn }], format: (v) => (Number.isInteger(v) ? String(v) : "") }];
+      return [
+        ...perfCharts(s),
+        { title: "Exit status", metrics: [{ key: "exit_status", label: "Exit", color: C.warn }], format: (v) => (Number.isInteger(v) ? String(v) : "") },
+      ];
     case "file":
       return [{ title: "File size", metrics: [{ key: "size", label: "Size", color: C.a }], format: (v) => bytes(v) }];
   }
@@ -156,4 +160,70 @@ export function systemCharts(): ChartDef[] {
       format: (v) => v.toFixed(2),
     },
   ];
+}
+
+/** Performance data parsed from a program check's output (`msg | label=value[unit];warn;crit;min;max`). */
+export interface PerfData {
+  label: string;
+  /** series name, `perf:<label>` */
+  metric: string;
+  value: number;
+  unit: string;
+  warn: number | null;
+  crit: number | null;
+  min: number | null;
+  max: number | null;
+}
+
+export function perfdata(s: Service): PerfData[] {
+  return Array.isArray(s.data?.perfdata) ? (s.data.perfdata as PerfData[]) : [];
+}
+
+/** Format a performance value in its unit. */
+export function perfValue(v: number, unit: string): string {
+  switch (unit) {
+    case "%":
+      return P(v);
+    case "ms":
+      return ms(v);
+    case "s":
+      return ms(v * 1000);
+    case "B":
+      return bytes(v);
+    case "KB":
+      return bytes(v * 1024);
+    case "MB":
+      return bytes(v * 1024 * 1024);
+  }
+  const text = num(v, Number.isInteger(v) ? 0 : Math.abs(v) < 10 ? 2 : 1);
+  return unit && unit !== "c" ? `${text} ${unit}` : text;
+}
+
+const PERF_COLORS = [C.a, C.b, C.ok, C.info, C.warn, C.muted, C.bad];
+
+/**
+ * One chart per unit, in the order the units first appear. A unit whose
+ * current values differ more than 20-fold (tokens in vs. out) gets one chart
+ * per value instead, or the smaller lines would sit flat on the axis.
+ */
+function perfCharts(s: Service): ChartDef[] {
+  const units = new Map<string, PerfData[]>();
+  for (const p of perfdata(s)) units.set(p.unit, [...(units.get(p.unit) ?? []), p]);
+  const groups: [string, PerfData[]][] = [];
+  for (const [unit, ps] of units) {
+    const sizes = ps.map((p) => Math.abs(p.value)).filter((v) => v > 0);
+    const spread = sizes.length > 1 ? Math.max(...sizes) / Math.min(...sizes) : 1;
+    if (unit !== "%" && spread > 20) for (const p of ps) groups.push([unit, [p]]);
+    else groups.push([unit, ps]);
+  }
+  return groups.map(([unit, ps]) => {
+    const maxes = new Set(ps.map((p) => p.max));
+    const sharedMax = maxes.size === 1 ? [...maxes][0] : null;
+    return {
+      title: ps.map((p) => p.label).join(" · "),
+      metrics: ps.map((p, i) => ({ key: p.metric, label: p.label, color: PERF_COLORS[i % PERF_COLORS.length], fill: i === 0 })),
+      format: (v: number) => perfValue(v, unit),
+      yMax: unit === "%" ? 100 : sharedMax,
+    };
+  });
 }

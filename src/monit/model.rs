@@ -1,8 +1,11 @@
 //! Monit enums and the normalization of raw status data into the JSON shapes
 //! documented in `docs/API.md`.
 
+use std::borrow::Cow;
+
 use serde_json::{Value, json};
 
+use super::perfdata;
 use super::xml::{self, Service, int, num};
 
 pub const SERVICE_TYPES: [&str; 9] = [
@@ -476,14 +479,33 @@ pub fn service_data(s: &Service) -> Value {
             "started": s.program.as_ref().and_then(|p| int(&p.started)),
             "exit_status": s.program.as_ref().and_then(|p| int(&p.status)),
             "output": s.program.as_ref().and_then(|p| p.output.clone()),
+            "perfdata": program_perfdata(s).iter().map(|p| json!({
+                "label": p.label,
+                "metric": p.metric(),
+                "value": p.value,
+                "unit": p.unit,
+                "warn": p.warn,
+                "crit": p.crit,
+                "min": p.min,
+                "max": p.max,
+            })).collect::<Vec<_>>(),
             "ports": ports(s),
         }),
         _ => json!({}),
     }
 }
 
-/// Extract numeric metrics worth keeping as time series.
-pub fn metrics(s: &Service) -> Vec<(&'static str, f64)> {
+fn program_perfdata(s: &Service) -> Vec<perfdata::Perf> {
+    s.program
+        .as_ref()
+        .and_then(|p| p.output.as_deref())
+        .map(perfdata::parse)
+        .unwrap_or_default()
+}
+
+/// Extract numeric metrics worth keeping as time series: the fixed ones per
+/// service type, plus `perf:<label>` for a program's performance data.
+pub fn metrics(s: &Service) -> Vec<(Cow<'static, str>, f64)> {
     let mut out: Vec<(&'static str, Option<f64>)> = Vec::new();
     let io_pick = |io: &Option<xml::IoStats>| {
         io.as_ref().and_then(|io| {
@@ -586,9 +608,18 @@ pub fn metrics(s: &Service) -> Vec<(&'static str, f64)> {
         )),
         _ => {}
     }
-    out.into_iter()
-        .filter_map(|(k, v)| v.map(|v| (k, v)))
-        .collect()
+    let mut out: Vec<(Cow<'static, str>, f64)> = out
+        .into_iter()
+        .filter_map(|(k, v)| v.map(|v| (Cow::Borrowed(k), v)))
+        .collect();
+    if s.type_id() == 7 {
+        out.extend(
+            program_perfdata(s)
+                .into_iter()
+                .map(|p| (Cow::Owned(p.metric()), p.value)),
+        );
+    }
+    out
 }
 
 /// "3d, 4h, 12m" style durations as used by M/Monit.
@@ -633,5 +664,30 @@ mod tests {
         for s in &services {
             let _ = service_data(s);
         }
+    }
+
+    #[test]
+    fn program_perfdata_metrics() {
+        let m = xml::parse(include_bytes!("../../tests/fixtures/status.xml")).unwrap();
+        let services = m.services.unwrap().services;
+        let mut prog = services.into_iter().find(|s| s.name() == "okprog").unwrap();
+        // No performance data: only the exit status.
+        let keys: Vec<String> = metrics(&prog)
+            .into_iter()
+            .map(|(k, _)| k.into_owned())
+            .collect();
+        assert_eq!(keys, ["exit_status"]);
+        assert_eq!(service_data(&prog)["perfdata"], json!([]));
+
+        prog.program.as_mut().unwrap().output =
+            Some("1 running | running=1 kv=72%;90;95;0;100\nmore".to_owned());
+        let ms = metrics(&prog);
+        assert!(ms.iter().any(|(k, v)| *k == "perf:running" && *v == 1.0));
+        assert!(ms.iter().any(|(k, v)| *k == "perf:kv" && *v == 72.0));
+        let data = service_data(&prog);
+        assert_eq!(data["perfdata"][1]["label"], "kv");
+        assert_eq!(data["perfdata"][1]["unit"], "%");
+        assert_eq!(data["perfdata"][1]["metric"], "perf:kv");
+        assert_eq!(data["perfdata"][1]["crit"], 95.0);
     }
 }

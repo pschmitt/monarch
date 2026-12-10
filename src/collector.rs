@@ -844,7 +844,7 @@ async fn ingest_locked(
         if !warming_up && monitor & 1 != 0 && status_is_measurable(svc_state) {
             let sample_ts = xml::int(&s.collected_sec).filter(|t| *t > 0).unwrap_or(ts);
             for (metric, value) in model::metrics(s) {
-                record_sample(state, &mut tx, host_id, &name, metric, sample_ts, value).await?;
+                record_sample(state, &mut tx, host_id, &name, &metric, sample_ts, value).await?;
             }
         }
     }

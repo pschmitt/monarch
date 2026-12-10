@@ -39,3 +39,24 @@ pinned with `action_url_template` in the config file.
 
 A per-host URL and credential override (*Settings → Hosts*, or the host's
 settings) takes precedence over the template.
+
+## Program check metrics
+
+A `check program` script can report numbers for Monarch to chart by ending
+the first line of its output with Nagios-style performance data:
+
+```text
+1 running, 0 waiting | running=1 waiting=0 kv=72%;90;95;0;100 gen=18tok/s
+```
+
+Everything after the first `|` on the first line is a space-separated list of
+`label=value[unit][;warn[;crit[;min[;max]]]]`; quote a label with spaces as
+`'gen rate'=18`. The unit may be any letters, `%` and `/` (`ms`, `s`, `B`,
+`%`, `tok/s`). Each label becomes a series (`perf:<label>`) with the same
+history and downsampling as the built-in metrics. The service page draws one
+chart per unit, and the service row shows the first two values.
+
+At most 24 entries per check are kept, labels are limited to 64 characters
+and entries that do not parse are skipped. Monit itself does not look at the
+performance data: alert on the script's exit status as usual.
+

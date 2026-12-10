@@ -37,7 +37,9 @@ host limits.
 - **Live dashboard**: hosts, services and events update in real time over
   Server-Sent Events, and the [favicon](docs/favicon.md) shows the fleet state.
 - **History**: CPU, memory, load, filesystem, network, process and
-  response-time metrics, downsampled from raw to 5 min to 1 h.
+  response-time metrics, plus numbers that program checks report as
+  [performance data](docs/agents.md#program-check-metrics), downsampled from
+  raw to 5 min to 1 h.
 - **Remote control**: start, stop, restart, monitor, unmonitor and remonitor
   services through the agent's Monit HTTP interface.
 - **Events**: an event log with search, filters and acknowledgements, plus

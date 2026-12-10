@@ -322,6 +322,16 @@ function makeServices(spec: HostSpec, hostId: number, t: number): Service[] {
   if (spec.name.startsWith("web") || spec.name.startsWith("edge")) {
     add("restic backup", "program", { started: t - 3600 * 7, exit_status: 0, output: "snapshot 3f1c9a2e saved\nAdded to the repository: 182.442 MiB (61.007 MiB stored)\nprocessed 48213 files, 21.390 GiB in 2:41" }, ["backup"]);
   }
+  if (spec.name.startsWith("edge")) {
+    // A program check with performance data (charted per unit)
+    const perf = (label: string, value: number, unit = "", max: number | null = null) => ({ label, metric: `perf:${label}`, value, unit, warn: null, crit: null, min: 0, max });
+    add("llm load", "program", {
+      started: t - 20,
+      exit_status: 0,
+      output: "1 running, 0 waiting · KV 41% · 86 tok/s out | running=1 waiting=0 kv=41%;;95;0;100 prefix_hit=93% gen=86tok/s prompt=2400tok/s mtp=2.6",
+      perfdata: [perf("running", 1), perf("waiting", 0), perf("kv", 41, "%", 100), perf("prefix_hit", 93, "%", 100), perf("gen", 86, "tok/s"), perf("prompt", 2400, "tok/s"), perf("mtp", 2.6)],
+    }, ["llm"]);
+  }
 
   // filesystems
   const fss: [string, string, number, number][] = [
@@ -659,6 +669,11 @@ function metricBase(svc: Service | undefined, metric: string, host: HostDetail):
     case "exit_status":
       return [svc?.state === "failed" ? 1 : 0, 0, 1];
     default:
+      if (metric.startsWith("perf:")) {
+        const p = (d.perfdata ?? []).find((x: { metric: string }) => x.metric === metric);
+        const v = p?.value ?? 10;
+        return [v, Math.max(v * 0.3, 0.5), p?.max ?? Infinity];
+      }
       return [10, 3, Infinity];
   }
 }

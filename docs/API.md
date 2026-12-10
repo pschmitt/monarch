@@ -197,10 +197,12 @@ interface Service {
 // host
 { icmp: {type, response_ms /* null = failed */}[], ports: Port[], unix: UnixSocket[] }
 // program
-{ started, exit_status, output }
+{ started, exit_status, output, perfdata: PerfData[] }
 
 interface Port { hostname: string; port: number; protocol: string; type: string; request: string | null; response_ms: number | null; cert_valid_days: number | null }
 interface UnixSocket { path: string; protocol: string; response_ms: number | null }
+// parsed from the output, see "Program check metrics" in agents.md
+interface PerfData { label: string; metric: string; value: number; unit: string; warn: number | null; crit: number | null; min: number | null; max: number | null }
 ```
 
 `GET /api/hosts/:id/services/:name` → `Service & {"host": HostSummary, "recent_events": Event[]}`
@@ -234,7 +236,8 @@ Metric keys:
 - net: `rx_bps tx_bps rx_pps tx_pps rx_errors tx_errors`
 - host: `icmp_ms port_ms`
 - file: `size`
-- program: `exit_status`
+- program: `exit_status`, plus `perf:<label>` for each performance data
+  entry in the output (see `perfdata[].metric`)
 
 ## Events
 
