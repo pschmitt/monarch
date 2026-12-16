@@ -2,7 +2,7 @@
   import { Activity, ArrowRight, ChevronRight, Plus, CircleCheckBig, Cpu, EyeOff, HardDrive, MemoryStick, Server, Siren, Sparkles } from "@lucide/svelte";
   import { api } from "../lib/api";
   import type { MonarchEvent, Overview } from "../lib/types";
-  import { ago, hostName, kb, mb, pct, serviceTypeLabel, usageTone } from "../lib/format";
+  import { ago, hostName, kb, mb, pct, serviceTypeLabel, usageTone, statusLabel } from "../lib/format";
   import { clock, fleet, hostList, toastError, ui } from "../lib/state.svelte";
   import { hostHref, serviceHref } from "../lib/router.svelte";
   import Empty from "../lib/components/Empty.svelte";
@@ -214,7 +214,7 @@
                   <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tone-soft text-tone"><ServiceIcon type={f.type} size={15} /></span>
                   <div class="min-w-0 flex-1">
                     <div class="truncate text-[13px]"><span class="font-semibold text-fg">{f.service}</span> <span class="text-fg-3">on</span> <span class="text-fg-2">{f.host}</span></div>
-                    <div class="truncate text-xs text-tone">{f.status_text} <span class="text-fg-3">· {serviceTypeLabel[f.type]}</span></div>
+                    <div class="truncate text-xs text-tone">{statusLabel(f.status_text)} <span class="text-fg-3">· {serviceTypeLabel[f.type]}</span></div>
                   </div>
                   <div class="num text-right text-[11px] text-fg-3">
                     {#if f.since}failing for<br /><span class="text-fg-2">{ago(f.since, clock.now).replace(" ago", "")}</span>{/if}
@@ -244,7 +244,7 @@
                   <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-tone-soft text-tone"><ServiceIcon type={s.type} size={15} /></span>
                   <div class="min-w-0 flex-1">
                     <div class="truncate text-[13px]"><span class="font-semibold text-fg">{s.service}</span> <span class="text-fg-3">on</span> <span class="text-fg-2">{s.host}</span></div>
-                    <div class="truncate text-xs text-tone">{s.status_text} <span class="text-fg-3">· {serviceTypeLabel[s.type]}</span></div>
+                    <div class="truncate text-xs text-tone">{statusLabel(s.status_text)} <span class="text-fg-3">· {serviceTypeLabel[s.type]}</span></div>
                   </div>
                   {#if s.since}<span class="num shrink-0 text-xs text-fg-3">{ago(s.since, clock.now).replace(" ago", "")}</span>{/if}
                   <ArrowRight size={15} class="text-fg-3 transition-transform group-hover:translate-x-0.5" />

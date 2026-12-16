@@ -28,7 +28,7 @@
   import { api } from "../api";
   import { ACTIONS, runAction } from "../actions";
   import { fuzzy } from "../fuzzy";
-  import { hostName, hostTone, serviceTone } from "../format";
+  import { hostName, hostTone, serviceTone, statusLabel } from "../format";
   import { isHostSilenced } from "../silence";
   import { router, hostHref, serviceHref } from "../router.svelte";
   import { can, clock, confirm, fleet, hostList, setThemeStyle, theme, themeStyles, toast, toastError, toggleSidebar, toggleTheme, ui } from "../state.svelte";
@@ -247,7 +247,7 @@
       id: `${group}:s:${s.host_id}:${s.name}`,
       group,
       label: s.name,
-      hint: [s.host, s.state !== "ok" ? s.status_text : null].filter(Boolean).join(" · "),
+      hint: [s.host, s.state !== "ok" ? statusLabel(s.status_text) : null].filter(Boolean).join(" · "),
       serviceType: s.type,
       tone: s.stale ? "muted" : serviceTone(s.state),
       run: nav(serviceHref(s.host_id, s.name)),

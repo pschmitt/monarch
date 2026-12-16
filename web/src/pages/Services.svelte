@@ -2,7 +2,7 @@
   import { ListChecks, Search } from "@lucide/svelte";
   import { api } from "../lib/api";
   import type { ServiceListItem, ServiceState } from "../lib/types";
-  import { ago, hostTone, serviceTone } from "../lib/format";
+  import { ago, hostTone, serviceTone, statusLabel } from "../lib/format";
   import { clock, fleet, toastError } from "../lib/state.svelte";
   import { router, serviceHref } from "../lib/router.svelte";
   import Empty from "../lib/components/Empty.svelte";
@@ -102,7 +102,7 @@
             </div>
             <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-fg-3">
               <span class="inline-flex items-center gap-1.5"><StatusDot tone={hostTone(s.host_state)} size={5} />{s.host}</span>
-              {#if s.stale}<span>host offline · last: {s.status_text}</span>{:else}<span class={s.state === "failed" ? "text-bad" : s.state === "unmonitored" ? "text-warn" : ""}>{s.status_text}</span>{/if}
+              {#if s.stale}<span>host offline · last: {statusLabel(s.status_text)}</span>{:else}<span class={s.state === "failed" ? "text-bad" : s.state === "unmonitored" ? "text-warn" : ""}>{statusLabel(s.status_text)}</span>{/if}
               {#if s.pending_action}<span class="text-warn">{s.pending_action} pending</span>{/if}
             </div>
           </div>

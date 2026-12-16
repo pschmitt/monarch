@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Ellipsis, Eye, EyeOff, Play, RefreshCcw, RotateCw, ChevronRight, Search, SearchX, Square, X } from "@lucide/svelte";
   import type { HostDetail, Service, ServiceAction, ServiceState, ServiceType } from "../../lib/types";
-  import { ago, hostName, serviceTone, serviceTypeLabel, serviceTypeOrder } from "../../lib/format";
+  import { ago, hostName, serviceTone, serviceTypeLabel, serviceTypeOrder, statusLabel } from "../../lib/format";
   import { fuzzy } from "../../lib/fuzzy";
   import { keyMetrics } from "../../lib/service";
   import { ACTIONS, runAction } from "../../lib/actions";
@@ -188,7 +188,7 @@
                   {#if s.every}<span class="hidden rounded border border-line px-1 text-[10px] text-fg-3 sm:inline">{s.every}</span>{/if}
                 </div>
                 <div class="flex items-center gap-2 text-[11px]">
-                  <span class="tone-{tone} text-tone">{s.status_text}</span>
+                  <span class="tone-{tone} text-tone">{statusLabel(s.status_text)}</span>
                   {#if s.state !== "ok" && s.state_since}<span class="num text-fg-3">· {ago(s.state_since, clock.now)}</span>{/if}
                   {#if s.pending_action}<span class="text-warn">· {s.pending_action} pending</span>{/if}
                 </div>

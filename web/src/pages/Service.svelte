@@ -2,7 +2,7 @@
   import { Bell, Braces, ChevronRight, Eye, EyeOff, Play, RefreshCcw, RotateCw, SearchX, Square } from "@lucide/svelte";
   import { api, ApiError } from "../lib/api";
   import type { ServiceAction, ServiceDetail } from "../lib/types";
-  import { ago, datetime, hostName, serviceTone, serviceTypeLabel } from "../lib/format";
+  import { ago, datetime, hostName, serviceTone, serviceTypeLabel, statusLabel } from "../lib/format";
   import { ACTIONS, runAction } from "../lib/actions";
   import { chartsFor } from "../lib/service";
   import { can, clock, fleet, theme, toastError } from "../lib/state.svelte";
@@ -86,7 +86,7 @@
         <div class="c-hero-facts">
           <ServiceIcon type={svc.type} size={24} />
           <CharacterStatus state={hostOnline ? svc.state : "stale"} />
-          <span>{hostOnline ? svc.status_text : "Host offline; showing last reported values"}</span>
+          <span>{hostOnline ? statusLabel(svc.status_text) : "Host offline; showing last reported values"}</span>
           <span>Collected {ago(svc.collected_at, clock.now)}</span>
         </div>
       </CharacterHero>
@@ -108,15 +108,15 @@
     {:else}
     <section class="card tone-{tone} relative overflow-hidden p-5 sm:p-6">
       <div class="pointer-events-none absolute -top-24 -left-16 h-64 w-64 rounded-full bg-tone opacity-[0.10] blur-3xl"></div>
-      <div class="relative flex flex-wrap items-start justify-between gap-5">
-        <div class="flex min-w-0 items-start gap-4">
+      <div class="relative flex flex-wrap items-center justify-between gap-5">
+        <div class="flex min-w-0 items-center gap-4">
           <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-tone-soft bg-tone-soft text-tone">
             <ServiceIcon type={svc.type} size={22} />
           </div>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2.5">
               <h1 class="truncate text-2xl font-semibold tracking-tight text-fg">{svc.name}</h1>
-              <Badge {tone} dot pulse={svc.state === "failed"}>{svc.status_text}</Badge>
+              <Badge {tone} dot pulse={svc.state === "failed"}>{statusLabel(svc.status_text)}</Badge>
             </div>
             <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-3">
               <span>{serviceTypeLabel[svc.type]}</span>

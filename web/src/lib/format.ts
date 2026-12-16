@@ -222,3 +222,12 @@ export const urlSourceLabel: Record<UrlSource, string> = {
   reported: "reported by Monit",
   remote_addr: "guessed from push source",
 };
+
+/** Monit's status text without its redundant "Status" prefix: "Status failed" -> "Failed", "Status ok" -> "OK". */
+export function statusLabel(text: string | null | undefined): string {
+  if (!text) return "";
+  const t = text.replace(/^status\s+/i, "").trim();
+  if (!t) return text;
+  if (t.toLowerCase() === "ok") return "OK";
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

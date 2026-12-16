@@ -2,7 +2,7 @@
   import { Search, ListChecks } from "@lucide/svelte";
   import { api } from "../../lib/api";
   import type { HostDetail, Service, ServiceListItem, ServiceType } from "../../lib/types";
-  import { hostName, mb, serviceTypeLabel, serviceTypeOrder } from "../../lib/format";
+  import { hostName, mb, serviceTypeLabel, serviceTypeOrder, statusLabel } from "../../lib/format";
   import { keyMetrics } from "../../lib/service";
   import { fleet, toastError } from "../../lib/state.svelte";
   import { router, serviceHref } from "../../lib/router.svelte";
@@ -129,7 +129,7 @@
         {@const detail = serviceData[`${item.host_id}/${item.name}`]}
         {@const metrics = detail ? keyMetrics(detail) : []}
         {@const space = detail?.type === "filesystem" ? detail.data.space : null}
-        {@const detailLine = item.state === "ok" ? `${item.host} · ${typeText(item.type)}` : `${item.host} · ${typeText(item.type)} · ${item.status_text}`}
+        {@const detailLine = item.state === "ok" ? `${item.host} · ${typeText(item.type)}` : `${item.host} · ${typeText(item.type)} · ${statusLabel(item.status_text)}`}
         <a class="c-row" href={`${serviceHref(item.host_id, item.name)}${queryString ? `?${queryString}` : ""}`} title={item.stale ? "Host offline; showing last reported state" : undefined}>
           <span class="c-row-icon"><ServiceIcon type={item.type} size={19} /></span>
           <span class="c-row-main">

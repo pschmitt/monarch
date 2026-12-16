@@ -3,7 +3,7 @@
   import { ArrowRight, Server, ServerOff } from "@lucide/svelte";
   import type { HostSummary, MonarchEvent, Overview, Service } from "../../lib/types";
   import { api } from "../../lib/api";
-  import { ago, hostName } from "../../lib/format";
+  import { ago, hostName, statusLabel } from "../../lib/format";
   import { keyMetrics } from "../../lib/service";
   import { fleet, onLiveEvent, toastError } from "../../lib/state.svelte";
   import { hostHref, serviceHref } from "../../lib/router.svelte";
@@ -104,7 +104,7 @@
               {@const metrics = serviceData ? keyMetrics(serviceData).slice(0, 2) : []}
               <a class="c-row" href={serviceHref(item.service.host_id, item.service.service)}>
                 <span class="c-row-icon"><ServiceIcon type={item.service.type} size={19} /></span>
-                <span class="c-row-main"><span class="c-row-title">{item.service.service}</span><span class="c-meta">{item.service.host} · {item.service.status_text}</span>{#if metrics.length}<span class="c-meta">{#each metrics as metric, index (metric.label)}{#if index} · {/if}{metric.label} {metric.value}{/each}</span>{/if}</span>
+                <span class="c-row-main"><span class="c-row-title">{item.service.service}</span><span class="c-meta">{item.service.host} · {statusLabel(item.service.status_text)}</span>{#if metrics.length}<span class="c-meta">{#each metrics as metric, index (metric.label)}{#if index} · {/if}{metric.label} {metric.value}{/each}</span>{/if}</span>
                 <Status state="failed" />
                 <span class="text-xl text-fg-3" aria-hidden="true">›</span>
               </a>
