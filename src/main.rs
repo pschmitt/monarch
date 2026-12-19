@@ -1,7 +1,11 @@
 use std::{io::Read, net::SocketAddr, path::PathBuf};
 
 use anyhow::{Context, Result, bail};
-use axum::{Router, extract::DefaultBodyLimit, routing::post};
+use axum::{
+    Router,
+    extract::DefaultBodyLimit,
+    routing::{get, post},
+};
 use clap::{Parser, Subcommand};
 use tower_http::{
     compression::CompressionLayer, decompression::RequestDecompressionLayer, trace::TraceLayer,
@@ -10,6 +14,7 @@ use tracing_subscriber::EnvFilter;
 
 mod api;
 mod auth;
+mod checkins;
 mod collector;
 mod compat;
 mod config;
@@ -162,6 +167,19 @@ async fn serve(config: Config, pool: sqlx::SqlitePool) -> Result<()> {
         .route(
             "/collector",
             post(collector::collector).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
+        )
+        // Check-in pings: no session, the token in the path is the credential.
+        .route(
+            "/ping/{token}",
+            get(checkins::ping_success)
+                .post(checkins::ping_success)
+                .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
+        .route(
+            "/ping/{token}/{kind}",
+            get(checkins::ping_kind)
+                .post(checkins::ping_kind)
+                .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .nest("/api", api::router())
         .merge(compat::router())

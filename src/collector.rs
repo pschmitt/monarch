@@ -851,12 +851,15 @@ async fn ingest_locked(
 
     // Services that are no longer part of the monit configuration.
     if !services.is_empty() {
-        let removed = sqlx::query("DELETE FROM services WHERE host_id = ? AND last_seen < ?")
-            .bind(host_id)
-            .bind(ts)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+        // Check-ins are not part of Monit's report; they live and die with their record.
+        let removed =
+            sqlx::query("DELETE FROM services WHERE host_id = ? AND last_seen < ? AND type != ?")
+                .bind(host_id)
+                .bind(ts)
+                .bind(model::SERVICE_TYPE_CHECKIN)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
         if removed > 0 {
             tracing::info!(host = %hostname, removed, "removed services no longer reported");
         }

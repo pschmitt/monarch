@@ -12,6 +12,7 @@ mod admin;
 mod auth;
 mod avatars;
 pub mod check_alerts;
+mod checkins;
 mod events;
 mod hosts;
 mod metrics;
@@ -89,6 +90,12 @@ pub fn router() -> Router<SharedState> {
         .route("/metrics", get(metrics::query))
         .route("/events", get(events::list))
         .route("/events/kinds", get(events::kinds))
+        .route("/checkins", get(checkins::list).post(checkins::create))
+        .route(
+            "/checkins/{id}",
+            axum::routing::patch(checkins::update).delete(checkins::remove),
+        )
+        .route("/checkins/{id}/token", post(checkins::rotate))
         .route("/checks/alerts", get(check_alerts::list))
         .route(
             "/hosts/{id}/services/{name}/alerts",

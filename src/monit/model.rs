@@ -20,7 +20,13 @@ pub const SERVICE_TYPES: [&str; 9] = [
     "net",
 ];
 
+/// Synthetic service type of check-ins (see `checkins.rs`); Monit uses 0-8.
+pub const SERVICE_TYPE_CHECKIN: i64 = 100;
+
 pub fn service_type_name(t: i64) -> &'static str {
+    if t == SERVICE_TYPE_CHECKIN {
+        return "checkin";
+    }
     usize::try_from(t)
         .ok()
         .and_then(|i| SERVICE_TYPES.get(i).copied())
@@ -39,6 +45,7 @@ pub fn service_type_label(t: i64) -> &'static str {
         6 => "Fifo",
         7 => "Program",
         8 => "Net",
+        SERVICE_TYPE_CHECKIN => "Check-in",
         _ => "Unknown",
     }
 }
@@ -158,10 +165,19 @@ pub const EVENTS: &[(i64, &str, &str, &str)] = &[
         "Upload packets succeeded",
     ),
     (0x40000000, "exist", "Exists", "Does not exist"),
+    (
+        0x80000000,
+        "checkin",
+        "Check-in failed",
+        "Check-in received",
+    ),
 ];
 
 /// Synthetic event bit used for "host stopped reporting" events.
 pub const EVENT_HEARTBEAT: i64 = 0x100000;
+
+/// Synthetic event bit for check-ins that failed, are overdue or recovered.
+pub const EVENT_CHECKIN: i64 = 0x80000000;
 
 pub fn event_kind(bits: i64) -> &'static str {
     EVENTS
@@ -223,7 +239,12 @@ pub fn status_text(type_id: i64, status: i64, monitor: i64, pending_action: i64)
     let mut text = if monitor == 0 {
         "Not monitored".to_owned()
     } else if monitor & MONITOR_INIT != 0 {
-        "Initializing".to_owned()
+        if type_id == SERVICE_TYPE_CHECKIN {
+            "Waiting for first check-in"
+        } else {
+            "Initializing"
+        }
+        .to_owned()
     } else if status != 0 {
         let labels: Vec<&str> = EVENTS
             .iter()
@@ -243,6 +264,7 @@ pub fn status_text(type_id: i64, status: i64, monitor: i64, pending_action: i64)
             5 => "Running",
             7 => "Status ok",
             8 => "UP",
+            SERVICE_TYPE_CHECKIN => "Checked in",
             _ => "OK",
         }
         .to_owned()

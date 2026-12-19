@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde_json::json;
 
 use crate::{
-    collector,
+    checkins, collector,
     monit::model,
     state::{SharedState, now},
     views,
@@ -35,13 +35,13 @@ pub fn spawn(state: SharedState) {
 }
 
 /// Mark hosts offline that have not reported for `heartbeat_grace` poll cycles.
-async fn heartbeat(state: &SharedState) -> Result<()> {
+pub(crate) async fn heartbeat(state: &SharedState) -> Result<()> {
     let grace = state.settings.read().await.heartbeat_grace;
     let ts = now();
     let stale: Vec<(i64, String, i64, i64)> = sqlx::query_as(
         "SELECT h.id, COALESCE(NULLIF(h.display_name, ''), h.hostname), h.last_seen,
                 MAX(h.poll, COALESCE(t.interval, 0)) FROM hosts h
-         LEFT JOIN targets t ON t.id = h.target_id WHERE h.online = 1",
+         LEFT JOIN targets t ON t.id = h.target_id WHERE h.online = 1 AND h.agentless = 0",
     )
     .fetch_all(&state.db)
     .await?;
@@ -75,14 +75,15 @@ async fn heartbeat(state: &SharedState) -> Result<()> {
         }
         collector::publish_events(state, &[ev]).await?;
     }
-    Ok(())
+    checkins::check_overdue(state).await
 }
 
-fn human(secs: i64) -> String {
+pub(crate) fn human(secs: i64) -> String {
     match secs {
         s if s < 120 => format!("{s} seconds"),
         s if s < 7200 => format!("{} minutes", s / 60),
-        s => format!("{} hours", s / 3600),
+        s if s < 172_800 => format!("{} hours", s / 3600),
+        s => format!("{} days", s / 86400),
     }
 }
 

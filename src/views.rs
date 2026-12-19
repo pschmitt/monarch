@@ -45,6 +45,8 @@ pub struct HostRow {
     pub last_seen: i64,
     pub online: i64,
     pub ignored: i64,
+    /// No Monit agent: the host exists for its check-ins only.
+    pub agentless: i64,
     pub muted_until: Option<i64>,
     pub target_id: Option<i64>,
     pub last_push: Option<i64>,
@@ -344,6 +346,7 @@ pub async fn host_summary(db: &SqlitePool, h: &HostRow, services: &[ServiceRow])
         "state": host_state(h, services),
         "online": h.online != 0,
         "ignored": h.ignored != 0,
+        "agentless": h.agentless != 0,
         "last_seen": h.last_seen,
         "first_seen": h.first_seen,
         "poll": h.poll,

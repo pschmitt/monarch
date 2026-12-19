@@ -508,6 +508,21 @@ async fn run_action(
     if services.is_empty() {
         return Err(ApiError::bad_request("no services given"));
     }
+    let checkins: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM services WHERE host_id = ? AND type = ?
+         AND name IN (SELECT value FROM json_each(?))",
+    )
+    .bind(h.id)
+    .bind(model::SERVICE_TYPE_CHECKIN)
+    .bind(json!(services).to_string())
+    .fetch_one(&state.db)
+    .await?;
+    if checkins > 0 {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "Check-ins are not Monit services and cannot be controlled",
+        ));
+    }
     let Some(target) =
         views::action_target(&state.db, &state.config, &url_template(state).await, h).await?
     else {
