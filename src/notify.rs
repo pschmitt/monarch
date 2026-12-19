@@ -87,7 +87,11 @@ fn matches(re: &Option<String>, value: &str) -> bool {
 
 impl Filter {
     fn accepts(&self, e: &EventRow) -> bool {
-        if e.source == "monarch" && !self.include_heartbeat {
+        // Check-ins are not heartbeats: their own event kind ("checkin") filters them.
+        if e.source == "monarch"
+            && e.event_type & crate::monit::model::EVENT_CHECKIN == 0
+            && !self.include_heartbeat
+        {
             return false;
         }
         let state = crate::monit::model::event_state_name(e.state);
@@ -662,6 +666,20 @@ mod tests {
             acked_by: None,
             acked_at: None,
         }
+    }
+
+    #[test]
+    fn checkins_ignore_the_heartbeat_switch() {
+        let filter = Filter {
+            include_heartbeat: false,
+            ..Filter::default()
+        };
+        let mut heartbeat = event(crate::monit::model::EVENT_HEARTBEAT);
+        heartbeat.source = "monarch".into();
+        assert!(!filter.accepts(&heartbeat));
+        let mut checkin = event(crate::monit::model::EVENT_CHECKIN);
+        checkin.source = "monarch".into();
+        assert!(filter.accepts(&checkin));
     }
 
     fn ids(v: Vec<&ChannelRow>) -> Vec<i64> {
