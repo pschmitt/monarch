@@ -188,6 +188,26 @@
       <pre class="num max-h-[420px] min-h-28 overflow-auto bg-[var(--mn-glass)] p-5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg">{d.output || "(no output)"}</pre>
     </section>
   </div>
+{:else if service.type === "checkin"}
+  <div class="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-1">
+      <div class="card tone-{d.last_result === 'ok' ? 'ok' : d.last_result === 'fail' ? 'bad' : 'muted'} p-5">
+        <div class="eyebrow">Last result</div>
+        <div class="num mt-1 text-2xl font-semibold text-tone">{d.last_result === "ok" ? "Success" : d.last_result === "fail" ? "Failure" : "No ping yet"}</div>
+      </div>
+      {@render stat("Last ping", d.last_ping ? ago(d.last_ping, clock.now) : "never", d.last_ping ? datetime(d.last_ping) : "")}
+      {@render stat("Last start", d.last_start ? ago(d.last_start, clock.now) : "never", d.last_start ? datetime(d.last_start) : "")}
+      {@render stat("Expected every", duration(d.period), `plus ${duration(d.grace)} grace`)}
+      {@render stat("Alerts after", d.deadline ? datetime(d.deadline) : "—")}
+    </div>
+    <section class="card overflow-hidden">
+      <div class="flex items-center gap-2 border-b border-line px-5 py-3">
+        <SquareTerminal size={14} class="text-fg-3" />
+        <h3 class="card-title">Last ping body</h3>
+      </div>
+      <pre class="num max-h-[420px] min-h-28 overflow-auto bg-[var(--mn-glass)] p-5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg">{d.last_body || "(empty)"}</pre>
+    </section>
+  </div>
 {:else if service.type === "file" || service.type === "directory" || service.type === "fifo"}
   <div class="grid gap-4 lg:grid-cols-2">
     <section class="card space-y-4 p-5">

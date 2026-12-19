@@ -132,6 +132,7 @@ export const serviceTypeLabel: Record<ServiceType, string> = {
   host: "Remote host",
   program: "Program",
   net: "Network",
+  checkin: "Check-in",
 };
 
 export const serviceTypeOrder: ServiceType[] = [
@@ -144,6 +145,7 @@ export const serviceTypeOrder: ServiceType[] = [
   "file",
   "directory",
   "fifo",
+  "checkin",
 ];
 
 export type Tone = "ok" | "warn" | "bad" | "muted" | "info";

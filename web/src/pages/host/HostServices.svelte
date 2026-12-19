@@ -108,7 +108,7 @@
     </div>
   </div>
 
-  {#if can("operator") && !host.can_act}
+  {#if can("operator") && !host.can_act && !host.agentless}
     <div class="tone-warn rounded-xl border border-tone-soft bg-tone-soft px-4 py-3 text-[13px] text-fg-2">
       <span class="font-semibold text-tone">Actions unavailable.</span> Monarch doesn't know how to reach Monit's HTTP interface on this host. Enable <code class="num text-xs">set httpd</code> with
       <code class="num text-xs">register credentials</code>, or set a URL override in the host settings.
@@ -147,7 +147,7 @@
           {#each sec.items as s (s.id)}
             {@const metrics = keyMetrics(s)}
             <div class="c-service-action-row">
-              {#if canAct}<input type="checkbox" checked={selected.has(s.name)} onchange={() => toggle(s.name)} aria-label="Select {s.name}" />{/if}
+              {#if canAct && s.type !== "checkin"}<input type="checkbox" checked={selected.has(s.name)} onchange={() => toggle(s.name)} aria-label="Select {s.name}" />{/if}
               <a class="c-row" href={serviceHref(host.id, s.name)}>
                 <span class="c-row-icon"><ServiceIcon type={s.type} size={24} /></span>
                 <div class="c-row-main">
@@ -161,7 +161,7 @@
                 <CharacterStatus state={hostOnline ? s.state : "stale"} />
                 <ChevronRight size={18} aria-hidden="true" />
               </a>
-              {#if canAct}
+              {#if canAct && s.type !== "checkin"}
                 <Menu items={menuFor(s)} label="Actions for {s.name}">
                   {#snippet trigger()}<Ellipsis size={18} />{/snippet}
                 </Menu>
@@ -175,7 +175,7 @@
           {@const tone = serviceTone(s.state)}
           {@const metrics = keyMetrics(s)}
           <li class="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-hover sm:px-5 {selected.has(s.name) ? 'bg-hover' : ''}">
-            {#if canAct}
+            {#if canAct && s.type !== "checkin"}
               <input type="checkbox" class="h-4 w-4 shrink-0 accent-[var(--mn-accent)]" checked={selected.has(s.name)} onchange={() => toggle(s.name)} aria-label="Select {s.name}" />
             {/if}
             <a href={serviceHref(host.id, s.name)} class="flex min-w-0 flex-1 items-center gap-3">
@@ -203,7 +203,7 @@
                 {/each}
               </div>
             </a>
-            {#if canAct}
+            {#if canAct && s.type !== "checkin"}
               <Menu items={menuFor(s)} label="Actions for {s.name}">
                 {#snippet trigger()}<Ellipsis size={16} />{/snippet}
               </Menu>

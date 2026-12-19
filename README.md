@@ -44,6 +44,9 @@ host limits.
   services through the agent's Monit HTTP interface.
 - **Events**: an event log with search, filters and acknowledgements, plus
   offline detection when an agent goes silent.
+- **Check-ins**: a dead man's switch for backup jobs and hosts without a Monit
+  agent, compatible with healthchecks.io ping URLs. See
+  [check-ins](docs/checkins.md).
 - **Notifications**: webhook, ntfy, Gotify, Slack, Discord, Telegram and
   e-mail, with per-channel host, service and state filters.
 - **Users and roles**: admin, operator, viewer and collector-only accounts,
@@ -85,6 +88,7 @@ Reload Monit (`monit reload`) and the host shows up within one poll cycle.
 | [Install](docs/install.md) | Binaries, container image, Nix and the NixOS module |
 | [Monit agents](docs/agents.md) | `set mmonit`, collector accounts and service action URLs |
 | [Pull mode](docs/pull-mode.md) | Poll agents directly or through SSH |
+| [Check-ins](docs/checkins.md) | Watch jobs and agent-less hosts, migrate from healthchecks.io |
 | [Configuration](docs/configuration.md) | Config file, environment variables and CLI user management |
 | [Single sign-on](docs/oidc.md) | OpenID Connect and group-to-role mapping |
 | [Reverse proxy](docs/reverse-proxy.md) | nginx settings and the NixOS nginx option |

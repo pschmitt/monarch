@@ -49,6 +49,19 @@
 
   <div class="grid items-start gap-4 lg:grid-cols-2">
     <!-- monit info -->
+    {#if host.agentless}
+    <section class="card p-5">
+      <div class="mb-4 flex items-center gap-2">
+        <Info size={15} class="text-fg-3" />
+        <h2 class="card-title">Agent-less host</h2>
+      </div>
+      <p class="mb-4 text-[13px] text-fg-3">This host has no Monit agent. Its health is its check-ins: jobs report with a ping URL, and Monarch alerts when one fails or stays silent.</p>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-4">
+        <KV label="First seen">{datetime(host.first_seen)}</KV>
+        <KV label="Last check-in">{datetime(host.last_seen)}</KV>
+      </dl>
+    </section>
+    {:else}
     <section class="card p-5">
       <div class="mb-4 flex items-center gap-2">
         <Info size={15} class="text-fg-3" />
@@ -68,6 +81,7 @@
         <div class="col-span-2"><KV label="Monit ID" mono><span class="text-[11px]">{host.monit_id}</span></KV></div>
       </dl>
     </section>
+    {/if}
 
     <!-- filesystems -->
     <section class="card min-w-0 overflow-hidden">

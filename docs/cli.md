@@ -89,6 +89,10 @@ name is an error that lists the candidates.
 | `monarchctl unmute <host>` | Resume notifications (admin) |
 | `monarchctl targets` | List pull-mode targets |
 | `monarchctl targets poll <target>` | Poll a target now by id or name; exits 1 if the poll failed |
+| `monarchctl checkin` | List [check-ins](checkins.md) |
+| `monarchctl checkin create <host> <name> --period 1d [--grace 1h]` | Create a check-in and print its ping URL, which is shown only once |
+| `monarchctl checkin rm <id>` | Delete a check-in |
+| `monarchctl checkin rotate <id>` | Replace the ping URL and print the new one |
 | `monarchctl completions <shell>` | Print a completion script |
 | `monarchctl tui` | Open the terminal UI |
 

@@ -36,7 +36,8 @@ export type ServiceType =
   | "system"
   | "fifo"
   | "program"
-  | "net";
+  | "net"
+  | "checkin";
 
 export type ServiceState = "ok" | "failed" | "unmonitored" | "pending" | "init";
 export type HostState = "ok" | "degraded" | "offline";
@@ -72,6 +73,8 @@ export interface HostSummary {
   state: HostState;
   online: boolean;
   ignored: boolean;
+  /** No Monit agent: the host exists for its check-ins only. */
+  agentless: boolean;
   last_seen: number;
   first_seen: number;
   poll: number;

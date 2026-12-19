@@ -13,6 +13,10 @@ location / {
 }
 ```
 
+Check-in pings (`/ping/<token>`) need no extra proxy settings, but must be
+reachable by the jobs that send them, and must not sit behind a login in front
+of Monarch: the token in the URL is the credential. See [check-ins](checkins.md).
+
 On NixOS, the module sets up an ACME-enabled nginx virtual host with these
 settings:
 

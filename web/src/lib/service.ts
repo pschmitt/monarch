@@ -1,5 +1,5 @@
 import type { Service } from "./types";
-import { bits, bytes, duration, kb, mb, ms, num, pct, rate } from "./format";
+import { ago, bits, bytes, duration, kb, mb, ms, num, pct, rate } from "./format";
 
 export interface Metric {
   label: string;
@@ -59,6 +59,11 @@ export function keyMetrics(s: Service): Metric[] {
     case "directory":
     case "fifo":
       return [{ label: "Mode", value: d.mode ?? "—" }];
+    case "checkin":
+      return [
+        { label: "Last ping", value: d.last_ping ? ago(d.last_ping) : "never" },
+        { label: "Every", value: duration(d.period, 1) },
+      ];
   }
   return [];
 }

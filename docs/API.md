@@ -383,6 +383,68 @@ interface Target {
 
 `HostSummary` gains `"source": "push" | "pull"` and `"target_id": number | null`.
 
+## Check-ins
+
+A check-in is a dead man's switch for jobs and hosts without a Monit agent; see
+[check-ins](checkins.md). Each one shows up as a service of type `checkin`
+(`type_id` 100) on its host, and the events it raises use the event kind
+`checkin`. The `data` of that service holds `period`, `grace`, `last_ping`,
+`last_start`, `last_result` (`"ok"`, `"fail"` or `null`), `last_body` and
+`deadline`. `HostSummary` gains `"agentless": bool`.
+
+### Ping endpoint
+
+No session and no `/api` prefix: the token in the path is the credential. The
+URL shape is the one of healthchecks.io.
+
+| Method | Path | Effect |
+| --- | --- | --- |
+| GET, POST | `/ping/:token` | Success: the check-in is `ok` |
+| GET, POST | `/ping/:token/start` | Records the start time only |
+| GET, POST | `/ping/:token/fail` | Failure: the check-in is `failed` |
+| GET, POST | `/ping/:token/log` | Stores the body only, no state change |
+| GET, POST | `/ping/:token/:status` | Exit status: `0` is a success, any other number a failure |
+
+The request body is optional; the last 10 KB of it are kept as text and shown on
+the service page. The answer is `200 OK` with the body `OK`, or `404` for an
+unknown token. A failure or a missing ping (no success or failure within
+`period + grace`) raises an event with state `failed`; the next success raises
+one with state `succeeded`.
+
+### Management (admin)
+
+- `GET /api/checkins` → `Checkin[]`
+- `POST /api/checkins` body `{"host","name","period","grace"?}` → `Checkin` with
+  `ping_url` and `token`, **shown only once**. `host` is a hostname; when no host
+  has it, an agent-less host is created. `period` and `grace` are seconds or text
+  such as `"30m"`, `"26h"`, `"1d"` (`grace` defaults to one hour; `period` is at
+  least 60 seconds). `409` when the host already has a service or check-in with
+  that name.
+- `PATCH /api/checkins/:id` body `{"period"?,"grace"?}` → `Checkin`
+- `DELETE /api/checkins/:id` → `204`; also deletes its service, and the
+  agent-less host when it was the last check-in
+- `POST /api/checkins/:id/token` → `Checkin` with a new `ping_url` and `token`;
+  the old URL stops working
+
+```ts
+interface Checkin {
+  id: number; host_id: number; host: string; name: string;
+  period: number; grace: number;                 // seconds
+  state: "init" | "ok" | "failed";               // init: no ping yet
+  last_ping: number | null; last_start: number | null;
+  last_result: "ok" | "fail" | null; last_body: string | null;
+  deadline: number;                              // alerts when no ping arrived by then
+  created_at: number;
+}
+```
+
+`ping_url` is built from the public URL (`public_url`, see
+[configuration](configuration.md)). While that is still the local default, the
+`Host` and `X-Forwarded-Host`/`X-Forwarded-Proto` headers of the request are
+used instead.
+
+Service actions (start, stop, restart, ...) refuse check-ins with `409`.
+
 ## Settings
 
 `GET /api/settings` (admin) →

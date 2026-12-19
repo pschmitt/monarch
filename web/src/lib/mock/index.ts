@@ -50,6 +50,7 @@ const TYPE_ID: Record<ServiceType, number> = {
   fifo: 6,
   program: 7,
   net: 8,
+  checkin: 100,
 };
 
 // ------------------------------------------------------------------ fleet
@@ -461,6 +462,7 @@ function buildFleet(): MockHost[] {
       muted_services: [],
       muted_until: null,
       ignored: false,
+      agentless: false,
       can_act: spec.name !== "build-02",
       source: PULL[spec.name] ? "pull" : "push",
       target_id: PULL[spec.name] ?? null,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRightLeft, Cpu, File, Folder, Globe, HardDrive, Network, Server, SquareTerminal } from "@lucide/svelte";
+  import { ArrowRightLeft, Cpu, File, Folder, Globe, HardDrive, HeartPulse, Network, Server, SquareTerminal } from "@lucide/svelte";
   import type { ServiceType } from "../types";
   let { type, size = 16 }: { type: ServiceType | null; size?: number } = $props();
   const icons = {
@@ -12,6 +12,7 @@
     host: Globe,
     program: SquareTerminal,
     net: Network,
+    checkin: HeartPulse,
   } as const;
   const Icon = $derived(type ? icons[type] : Server);
 </script>

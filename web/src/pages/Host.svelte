@@ -176,7 +176,7 @@
           <div class="text-right">
             <div class="eyebrow">Last report</div>
             <div class="num mt-0.5 text-sm font-medium {host.online ? 'text-fg' : 'text-bad'}" title={datetime(lastSeen)}>{ago(lastSeen, clock.now)}</div>
-            <div class="num text-[11px] text-fg-3">{host.source === "pull" && target ? `polled every ${target.interval}s` : `every ${host.poll}s`} · Monit {host.monit_version ?? "?"}</div>
+            <div class="num text-[11px] text-fg-3">{host.agentless ? "check-ins only" : `${host.source === "pull" && target ? `polled every ${target.interval}s` : `every ${host.poll}s`} · Monit ${host.monit_version ?? "?"}`}</div>
           </div>
           <button class="btn btn-icon" onclick={load} aria-label="Refresh" disabled={refreshing}><RefreshCw size={15} class={refreshing ? "animate-spin" : ""} /></button>
         </div>
