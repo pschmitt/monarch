@@ -339,6 +339,21 @@ pub struct Target {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
+pub struct Checkin {
+    pub id: u64,
+    pub host: String,
+    pub name: String,
+    pub period: u64,
+    pub grace: u64,
+    pub state: String,
+    pub last_ping: Option<f64>,
+    pub last_result: Option<String>,
+    /// Only in the answers of `create` and `rotate`.
+    pub ping_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct User {
     pub id: u64,
     pub username: String,

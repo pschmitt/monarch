@@ -78,6 +78,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             ok(commands::mute(&ctx, host, duration.as_deref()).await)
         }
         Command::Unmute { host } => ok(commands::unmute(&ctx, host).await),
+        Command::Checkin { command } => ok(commands::checkin(&ctx, command.as_ref()).await),
         Command::Targets { command } => commands::targets(&ctx, command.as_ref()).await,
         Command::Completions { .. } => unreachable!("handled above"),
     }

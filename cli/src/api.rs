@@ -218,6 +218,34 @@ impl Client {
         self.send(request).await
     }
 
+    pub async fn checkins(&self) -> Result<Value> {
+        self.send(self.builder(Method::GET, &["api", "checkins"]))
+            .await
+    }
+
+    pub async fn create_checkin(
+        &self,
+        host: &str,
+        name: &str,
+        period: u64,
+        grace: u64,
+    ) -> Result<Value> {
+        let request = self
+            .builder(Method::POST, &["api", "checkins"])
+            .json(&json!({ "host": host, "name": name, "period": period, "grace": grace }));
+        self.send(request).await
+    }
+
+    pub async fn delete_checkin(&self, id: u64) -> Result<Value> {
+        self.send(self.builder(Method::DELETE, &["api", "checkins", &id.to_string()]))
+            .await
+    }
+
+    pub async fn rotate_checkin(&self, id: u64) -> Result<Value> {
+        self.send(self.builder(Method::POST, &["api", "checkins", &id.to_string(), "token"]))
+            .await
+    }
+
     pub async fn targets(&self) -> Result<Value> {
         self.send(self.builder(Method::GET, &["api", "targets"]))
             .await

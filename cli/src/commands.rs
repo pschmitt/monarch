@@ -8,13 +8,14 @@ use clap::ValueEnum;
 use serde_json::{Value, json};
 
 use crate::api::{Client, decode};
-use crate::cli::{EventsArgs, ServicesArgs, TargetsCommand};
+use crate::cli::{CheckinCommand, EventsArgs, ServicesArgs, TargetsCommand};
 use crate::duration;
 use crate::fmt::{
     self, Cell, Palette, Table, Tone, ago, clock, event_badge, event_tone, host_badge, host_tone,
     service_badge, service_tone,
 };
 use crate::resolve::{self, Candidate};
+use crate::types::Checkin;
 use crate::types::{
     Action, Event, EventsResponse, HostDetail, HostState, HostSummary, MutedUntil, Overview,
     ServicesResponse, StreamMessage, Target,
@@ -625,4 +626,86 @@ pub async fn targets(ctx: &Ctx, command: Option<&TargetsCommand>) -> Result<Exit
             })
         }
     }
+}
+
+pub async fn checkin(ctx: &Ctx, command: Option<&CheckinCommand>) -> Result<()> {
+    match command {
+        None | Some(CheckinCommand::List) => {
+            let raw = ctx.client.checkins().await?;
+            if ctx.json {
+                return print_json(&raw);
+            }
+            let checkins: Vec<Checkin> = decode(raw)?;
+            let mut table = Table::new(&[
+                "ID",
+                "HOST",
+                "NAME",
+                "STATE",
+                "PERIOD",
+                "GRACE",
+                "LAST PING",
+            ]);
+            for c in &checkins {
+                let state = match c.state.as_str() {
+                    "ok" => Cell::new("✔ ok", Tone::Good),
+                    "failed" => Cell::new("✘ failed", Tone::Bad),
+                    other => Cell::dim(other.to_owned()),
+                };
+                table.row(vec![
+                    Cell::dim(c.id.to_string()),
+                    Cell::plain(c.host.clone()),
+                    Cell::plain(c.name.clone()),
+                    state,
+                    Cell::dim(fmt::short_duration(c.period as f64)),
+                    Cell::dim(fmt::short_duration(c.grace as f64)),
+                    Cell::dim(ago(c.last_ping)),
+                ]);
+            }
+            println!("{}", table.render(ctx.palette));
+            Ok(())
+        }
+        Some(CheckinCommand::Create {
+            host,
+            name,
+            period,
+            grace,
+        }) => {
+            let period = duration::parse(period)?.as_secs();
+            let grace = duration::parse(grace)?.as_secs();
+            let raw = ctx.client.create_checkin(host, name, period, grace).await?;
+            print_ping_url(ctx, raw, "created")
+        }
+        Some(CheckinCommand::Rm { id }) => {
+            ctx.client.delete_checkin(*id).await?;
+            if ctx.json {
+                return print_json(&json!({ "deleted": id }));
+            }
+            println!("{} deleted check-in {id}", ctx.paint(Tone::Good, "✔"));
+            Ok(())
+        }
+        Some(CheckinCommand::Rotate { id }) => {
+            let raw = ctx.client.rotate_checkin(*id).await?;
+            print_ping_url(ctx, raw, "rotated the token of")
+        }
+    }
+}
+
+/// Print a freshly issued ping URL; the server shows it only this once.
+fn print_ping_url(ctx: &Ctx, raw: Value, verb: &str) -> Result<()> {
+    if ctx.json {
+        return print_json(&raw);
+    }
+    let c: Checkin = decode(raw)?;
+    println!(
+        "{} {verb} check-in {}/{} (id {})",
+        ctx.paint(Tone::Good, "✔"),
+        c.host,
+        c.name,
+        c.id
+    );
+    if let Some(url) = &c.ping_url {
+        println!("{url}");
+        eprintln!("This URL is shown only once; append /start, /fail or /log for the other pings.");
+    }
+    Ok(())
 }

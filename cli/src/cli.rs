@@ -97,6 +97,11 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<TargetsCommand>,
     },
+    /// Manage check-ins (dead man's switches for jobs and agent-less hosts)
+    Checkin {
+        #[command(subcommand)]
+        command: Option<CheckinCommand>,
+    },
     /// Print a shell completion script
     Completions {
         #[arg(value_enum)]
@@ -163,6 +168,35 @@ pub struct EventsArgs {
     /// Keep running and print new events as they arrive
     #[arg(long, short = 'f')]
     pub follow: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CheckinCommand {
+    /// List check-ins (the default)
+    List,
+    /// Create a check-in and print its ping URL (shown only once)
+    Create {
+        /// Hostname; an agent-less host is created when no host has that name
+        host: String,
+        /// Name of the check-in, e.g. the job
+        name: String,
+        /// Expected time between pings, e.g. 30m, 1d or 1d12h
+        #[arg(long, value_name = "DURATION")]
+        period: String,
+        /// How long to wait beyond the period before alerting
+        #[arg(long, value_name = "DURATION", default_value = "1h")]
+        grace: String,
+    },
+    /// Delete a check-in
+    Rm {
+        /// Check-in id (see `monarchctl checkin list`)
+        id: u64,
+    },
+    /// Replace the ping URL of a check-in and print the new one
+    Rotate {
+        /// Check-in id (see `monarchctl checkin list`)
+        id: u64,
+    },
 }
 
 #[derive(Debug, Subcommand)]
