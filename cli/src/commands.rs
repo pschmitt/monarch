@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 use crate::api::{Client, decode};
 use crate::cli::{
-    CheckinCommand, EventsArgs, HostArgs, HostCommand, PlatformArgs, ServicesArgs, TargetsCommand,
+    CheckinCommand, EventsArgs, HostArgs, HostCommand, PlatformArgs, RulesCommand, ServicesArgs,
+    TargetsCommand,
 };
 use crate::duration;
 use crate::fmt::{
@@ -661,6 +662,57 @@ pub async fn unmute(ctx: &Ctx, query: &str) -> Result<()> {
         return print_json(&raw);
     }
     println!("{} unmuted {}", ctx.paint(Tone::Good, "✔"), host.label());
+    Ok(())
+}
+
+pub async fn rules(ctx: &Ctx, command: Option<&RulesCommand>) -> Result<()> {
+    let raw = match command {
+        None => ctx.client.rules().await?,
+        Some(RulesCommand::Reload) => ctx.client.reload_rules().await?,
+    };
+    if ctx.json {
+        return print_json(&raw);
+    }
+    let text = |key: &str| raw[key].as_str().unwrap_or("-").to_owned();
+    let Some(file) = raw["file"].as_str() else {
+        println!("no rules file configured (every host is open)");
+        return Ok(());
+    };
+    println!("file:           {file}");
+    println!("default policy: {}", text("policy"));
+    println!("ping auth:      {}", text("ping_auth"));
+    if let Some(at) = raw["loaded_at"].as_i64() {
+        println!("loaded:         {}", ago(Some(at as f64)));
+    }
+    if let Some(error) = raw["error"].as_str() {
+        println!(
+            "{} last reload failed, the previous rules stay active:\n{error}",
+            ctx.paint(Tone::Bad, "!")
+        );
+    }
+    for h in raw["hosts"].as_array().into_iter().flatten() {
+        let expect = h["expect"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        println!(
+            "host {}: policy {}, expects [{expect}]",
+            h["name"].as_str().unwrap_or("?"),
+            h["policy"].as_str().unwrap_or("(default)")
+        );
+    }
+    for c in raw["checkins"].as_array().into_iter().flatten() {
+        println!(
+            "checkin {} on {}: every {}, grace {}",
+            c["name"].as_str().unwrap_or("?"),
+            c["host"].as_str().unwrap_or("?"),
+            fmt::short_duration(c["period"].as_f64().unwrap_or(0.0)),
+            fmt::short_duration(c["grace"].as_f64().unwrap_or(0.0)),
+        );
+    }
     Ok(())
 }
 

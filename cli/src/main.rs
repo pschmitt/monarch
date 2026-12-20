@@ -80,6 +80,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         Command::Platform(args) => ok(commands::platform(&ctx, args).await),
         Command::Unmute { host } => ok(commands::unmute(&ctx, host).await),
         Command::Checkin { command } => ok(commands::checkin(&ctx, command.as_ref()).await),
+        Command::Rules { command } => ok(commands::rules(&ctx, command.as_ref()).await),
         Command::Targets { command } => commands::targets(&ctx, command.as_ref()).await,
         Command::Completions { .. } => unreachable!("handled above"),
     }

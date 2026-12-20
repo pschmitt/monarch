@@ -280,6 +280,16 @@ impl Client {
         .await
     }
 
+    pub async fn rules(&self) -> Result<Value> {
+        self.send(self.builder(Method::GET, &["api", "rules"]))
+            .await
+    }
+
+    pub async fn reload_rules(&self) -> Result<Value> {
+        self.send(self.builder(Method::POST, &["api", "rules", "reload"]))
+            .await
+    }
+
     pub async fn targets(&self) -> Result<Value> {
         self.send(self.builder(Method::GET, &["api", "targets"]))
             .await

@@ -99,6 +99,11 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<CheckinCommand>,
     },
+    /// Show the active rules file, or reload it
+    Rules {
+        #[command(subcommand)]
+        command: Option<RulesCommand>,
+    },
     /// Set the platform of an agent-less host (OS, kernel, CPUs, memory)
     Platform(PlatformArgs),
     /// Print a shell completion script
@@ -394,4 +399,10 @@ mod tests {
         assert!(cli.json);
         assert_eq!(cli.url.as_deref(), Some("http://m"));
     }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RulesCommand {
+    /// Re-read the rules file now (admin); an invalid file keeps the previous rules
+    Reload,
 }
