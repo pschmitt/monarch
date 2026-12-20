@@ -1,7 +1,7 @@
 <script lang="ts">
   import { HardDrive, Info, Network } from "@lucide/svelte";
   import type { HostDetail } from "../../lib/types";
-  import { datetime, duration, kb, mb, pct, rate, usageTone } from "../../lib/format";
+  import { ago, datetime, duration, kb, mb, pct, rate, usageTone } from "../../lib/format";
   import { serviceHref } from "../../lib/router.svelte";
   import { systemCharts } from "../../lib/service";
   import KV from "../../lib/components/KV.svelte";
@@ -59,6 +59,14 @@
       <dl class="grid grid-cols-2 gap-x-4 gap-y-4">
         <KV label="First seen">{datetime(host.first_seen)}</KV>
         <KV label="Last check-in">{datetime(host.last_seen)}</KV>
+        {#if host.os.distro}<div class="col-span-2"><KV label="Distribution">{host.os.distro}</KV></div>{/if}
+        {#if host.os.name || host.os.release}<KV label="Kernel" mono>{[host.os.name, host.os.release].filter(Boolean).join(" ")}</KV>{/if}
+        {#if host.os.machine}<KV label="Architecture" mono>{host.os.machine}</KV>{/if}
+        {#if host.os.version}<div class="col-span-2"><KV label="Kernel build" mono><span class="text-[11px]">{host.os.version}</span></KV></div>{/if}
+        {#if host.cpu_count}<KV label="CPUs" mono>{host.cpu_count}</KV>{/if}
+        {#if host.mem_total_kb}<KV label="Memory" mono>{kb(host.mem_total_kb, 0)}</KV>{/if}
+        {#if host.mem_total_kb && host.swap_total_kb != null}<KV label="Swap" mono>{host.swap_total_kb ? kb(host.swap_total_kb, 0) : "none"}</KV>{/if}
+        {#if host.platform_updated_at}<KV label="Platform updated"><span title={datetime(host.platform_updated_at)}>{ago(host.platform_updated_at)}</span></KV>{/if}
       </dl>
     </section>
     {:else}

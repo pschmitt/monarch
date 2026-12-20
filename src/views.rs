@@ -28,6 +28,10 @@ pub struct HostRow {
     pub cpu_count: Option<i64>,
     pub mem_total_kb: Option<i64>,
     pub swap_total_kb: Option<i64>,
+    /// Distribution name; only set for agent-less hosts.
+    pub distro: Option<String>,
+    /// When an agent-less host's platform was last set.
+    pub platform_updated_at: Option<i64>,
     pub httpd_address: Option<String>,
     pub httpd_port: Option<i64>,
     pub httpd_ssl: i64,
@@ -352,7 +356,8 @@ pub async fn host_summary(db: &SqlitePool, h: &HostRow, services: &[ServiceRow])
         "poll": h.poll,
         "monit_version": h.monit_version,
         "monit_uptime": h.monit_uptime,
-        "os": {"name": h.os_name, "release": h.os_release, "version": h.os_version, "machine": h.machine},
+        "os": {"name": h.os_name, "release": h.os_release, "version": h.os_version, "machine": h.machine, "distro": h.distro},
+        "platform_updated_at": h.platform_updated_at,
         "cpu_count": h.cpu_count,
         "mem_total_kb": h.mem_total_kb,
         "swap_total_kb": h.swap_total_kb,

@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use super::{ApiError, ApiResult};
 use crate::{
     auth::{Role, User},
-    collector,
+    checkins, collector,
     monit::{client, model},
     state::{SharedState, now},
     views::{self, EventRow, HostRow},
@@ -372,7 +372,25 @@ pub async fn update(
 ) -> ApiResult<Json<Value>> {
     user.require(Role::Admin)?;
     load_host(&state, id).await?;
-    for (key, value) in &body {
+    // Platform data of agent-less hosts; Monit agents report their own.
+    let platform: Map<String, Value> = body
+        .iter()
+        .filter(|(k, _)| checkins::is_platform_field(k))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    if !platform.is_empty() {
+        let values = checkins::parse_platform(&platform).map_err(ApiError::bad_request)?;
+        if !checkins::set_platform(&state, id, &values).await? {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "this host has a Monit agent; its platform comes from the agent",
+            ));
+        }
+    }
+    for (key, value) in body
+        .iter()
+        .filter(|(k, _)| !checkins::is_platform_field(k))
+    {
         let column = match key.as_str() {
             "display_name" | "description" | "override_url" | "override_username"
             | "override_password" => key.as_str(),

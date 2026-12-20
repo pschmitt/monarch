@@ -176,6 +176,10 @@ async fn serve(config: Config, pool: sqlx::SqlitePool) -> Result<()> {
                 .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route(
+            "/ping/{token}/meta",
+            post(checkins::ping_meta).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
             "/ping/{token}/{kind}",
             get(checkins::ping_kind)
                 .post(checkins::ping_kind)

@@ -405,6 +405,169 @@ pub async fn ping_kind(
     }
 }
 
+/// Platform fields of an agent-less host, named after the `hosts` columns.
+/// They mean what Monit's report means: `os_name` is the kernel name (`uname -s`),
+/// `os_release` the kernel release (`uname -r`), `os_version` the kernel build
+/// string (`uname -v`) and `machine` the architecture (`uname -m`). `distro` is
+/// the distribution and has no Monit counterpart.
+const PLATFORM_TEXT: [&str; 5] = ["distro", "os_name", "os_release", "os_version", "machine"];
+const PLATFORM_INT: [(&str, i64); 3] = [
+    ("cpu_count", 100_000),
+    ("mem_total_kb", 1 << 40),
+    ("swap_total_kb", 1 << 40),
+];
+const MAX_PLATFORM_TEXT: usize = 256;
+
+/// A validated value for one platform column; `None` clears it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlatformValue {
+    Text(Option<String>),
+    Int(Option<i64>),
+}
+
+pub fn is_platform_field(key: &str) -> bool {
+    PLATFORM_TEXT.contains(&key) || PLATFORM_INT.iter().any(|(k, _)| *k == key)
+}
+
+/// Validate a platform update. Absent fields stay as they are, `null` and an
+/// empty string clear a field.
+pub fn parse_platform(
+    body: &serde_json::Map<String, Value>,
+) -> Result<Vec<(&'static str, PlatformValue)>, String> {
+    let mut out = Vec::new();
+    for (key, value) in body {
+        if let Some(col) = PLATFORM_TEXT.iter().find(|k| **k == key) {
+            let text = match value {
+                Value::Null => None,
+                Value::String(s) if s.trim().is_empty() => None,
+                Value::String(s) => {
+                    let s = s.trim();
+                    if s.chars().count() > MAX_PLATFORM_TEXT {
+                        return Err(format!("{key} must be at most {MAX_PLATFORM_TEXT} characters"));
+                    }
+                    if s.chars().any(char::is_control) {
+                        return Err(format!("{key} must not contain control characters"));
+                    }
+                    Some(s.to_owned())
+                }
+                _ => return Err(format!("{key} must be a string")),
+            };
+            out.push((*col, PlatformValue::Text(text)));
+        } else if let Some((col, max)) = PLATFORM_INT.iter().find(|(k, _)| *k == key) {
+            let n = match value {
+                Value::Null => None,
+                v => {
+                    let n = v
+                        .as_i64()
+                        .ok_or_else(|| format!("{key} must be a whole number"))?;
+                    let min = i64::from(*col == "cpu_count");
+                    if !(min..=*max).contains(&n) {
+                        return Err(format!("{key} must be between {min} and {max}"));
+                    }
+                    Some(n)
+                }
+            };
+            out.push((*col, PlatformValue::Int(n)));
+        } else {
+            return Err(format!(
+                "unknown field {key}; use {}",
+                PLATFORM_TEXT
+                    .iter()
+                    .copied()
+                    .chain(PLATFORM_INT.iter().map(|(k, _)| *k))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+    }
+    if out.is_empty() {
+        return Err("no platform fields given".to_owned());
+    }
+    Ok(out)
+}
+
+/// Store platform data on an agent-less host. Returns false, changing nothing,
+/// when the host has a Monit agent: that data comes from its reports.
+pub async fn set_platform(
+    state: &SharedState,
+    host_id: i64,
+    values: &[(&'static str, PlatformValue)],
+) -> Result<bool> {
+    let _guard = state.ingest_lock.lock().await;
+    let sets = values
+        .iter()
+        .map(|(col, _)| format!("{col} = ?"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!(
+        "UPDATE hosts SET {sets}, platform_updated_at = ?
+         WHERE id = ? AND agentless = 1 AND last_push IS NULL"
+    );
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));
+    for (_, v) in values {
+        q = match v {
+            PlatformValue::Text(t) => q.bind(t.clone()),
+            PlatformValue::Int(n) => q.bind(*n),
+        };
+    }
+    let changed = q
+        .bind(now())
+        .bind(host_id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    if changed == 0 {
+        return Ok(false);
+    }
+    publish_host(state, host_id).await?;
+    Ok(true)
+}
+
+/// `POST /ping/{token}/meta`: platform data of the check-in's host. This is
+/// not a ping: the check-in's state and deadline stay as they are.
+pub async fn ping_meta(
+    State(state): State<SharedState>,
+    Path(token): Path<String>,
+    body: Bytes,
+) -> Response {
+    let host_id: Option<i64> =
+        match sqlx::query_scalar("SELECT host_id FROM checkins WHERE token_hash = ?")
+            .bind(token_hash(&token))
+            .fetch_optional(&state.db)
+            .await
+        {
+            Ok(id) => id,
+            Err(e) => return internal(e.into()),
+        };
+    let Some(host_id) = host_id else {
+        return not_found();
+    };
+    let map = match serde_json::from_slice::<Value>(&body) {
+        Ok(Value::Object(m)) => m,
+        _ => {
+            return (StatusCode::BAD_REQUEST, "body must be a JSON object\n").into_response();
+        }
+    };
+    let values = match parse_platform(&map) {
+        Ok(v) => v,
+        Err(e) => return (StatusCode::BAD_REQUEST, format!("{e}\n")).into_response(),
+    };
+    match set_platform(&state, host_id, &values).await {
+        Ok(true) => "OK\n".into_response(),
+        Ok(false) => (
+            StatusCode::CONFLICT,
+            "this host has a Monit agent; its platform comes from the agent\n",
+        )
+            .into_response(),
+        Err(e) => internal(e),
+    }
+}
+
+fn internal(e: anyhow::Error) -> Response {
+    tracing::error!("check-in request failed: {e:#}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "internal error\n").into_response()
+}
+
 fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found\n").into_response()
 }
@@ -413,10 +576,7 @@ async fn handle(state: SharedState, token: &str, kind: Kind, body: &[u8]) -> Res
     match ping(&state, token, kind, body).await {
         Ok(true) => "OK\n".into_response(),
         Ok(false) => not_found(),
-        Err(e) => {
-            tracing::error!("check-in ping failed: {e:#}");
-            (StatusCode::INTERNAL_SERVER_ERROR, "internal error\n").into_response()
-        }
+        Err(e) => internal(e),
     }
 }
 
@@ -685,5 +845,171 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(online, 0);
+    }
+
+    async fn host_row(state: &SharedState, host_id: i64) -> crate::views::HostRow {
+        sqlx::query_as("SELECT * FROM hosts WHERE id = ?")
+            .bind(host_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap()
+    }
+
+    async fn meta(state: &SharedState, token: &str, body: &str) -> Response {
+        ping_meta(
+            State(state.clone()),
+            Path(token.to_owned()),
+            Bytes::from(body.to_owned()),
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn meta_sets_platform_without_pinging() {
+        let s = state().await;
+        let (token, id) = make(&s, 3600, 600).await;
+        let before = fetch_full(&s.db, id).await.unwrap().unwrap();
+        let body = r##"{"distro":"NixOS 25.11","os_name":"Linux","os_release":"6.12.1","os_version":"#1-NixOS SMP","machine":"x86_64","cpu_count":8,"mem_total_kb":16384000,"swap_total_kb":0}"##;
+        assert_eq!(meta(&s, &token, body).await.status(), StatusCode::OK);
+        let h = host_row(&s, before.c.host_id).await;
+        assert_eq!(h.distro.as_deref(), Some("NixOS 25.11"));
+        assert_eq!(h.os_name.as_deref(), Some("Linux"));
+        assert_eq!(h.os_release.as_deref(), Some("6.12.1"));
+        assert_eq!(h.os_version.as_deref(), Some("#1-NixOS SMP"));
+        assert_eq!(h.machine.as_deref(), Some("x86_64"));
+        assert_eq!((h.cpu_count, h.mem_total_kb, h.swap_total_kb), (Some(8), Some(16384000), Some(0)));
+        assert!(h.platform_updated_at.is_some());
+        // Not a ping: nothing about the check-in changed.
+        let after = fetch_full(&s.db, id).await.unwrap().unwrap();
+        assert_eq!(after.state, "init");
+        assert_eq!(after.c.last_ping, None);
+        assert_eq!(after.c.last_start, None);
+        assert!(events(&s).await.is_empty());
+
+        // Every field is optional: a partial update keeps the others, null clears.
+        assert_eq!(
+            meta(&s, &token, r#"{"cpu_count":16,"distro":null}"#).await.status(),
+            StatusCode::OK
+        );
+        let h = host_row(&s, before.c.host_id).await;
+        assert_eq!((h.cpu_count, h.distro.clone()), (Some(16), None));
+        assert_eq!(h.os_name.as_deref(), Some("Linux"));
+    }
+
+    #[tokio::test]
+    async fn meta_rejects_unknown_tokens_and_bad_bodies() {
+        let s = state().await;
+        let (token, id) = make(&s, 3600, 600).await;
+        assert_eq!(meta(&s, "nope", "{}").await.status(), StatusCode::NOT_FOUND);
+        for bad in [
+            "",
+            "not json",
+            "[1]",
+            "{}",
+            r#"{"hostname":"x"}"#,
+            r#"{"cpu_count":"8"}"#,
+            r#"{"cpu_count":0}"#,
+            r#"{"mem_total_kb":-1}"#,
+            r#"{"os_name":5}"#,
+            r#"{"os_name":"a\nb"}"#,
+        ] {
+            let r = meta(&s, &token, bad).await;
+            assert_eq!(r.status(), StatusCode::BAD_REQUEST, "{bad}");
+        }
+        let long = format!(r#"{{"distro":"{}"}}"#, "x".repeat(MAX_PLATFORM_TEXT + 1));
+        assert_eq!(meta(&s, &token, &long).await.status(), StatusCode::BAD_REQUEST);
+        let host_id = fetch_full(&s.db, id).await.unwrap().unwrap().c.host_id;
+        assert!(host_row(&s, host_id).await.platform_updated_at.is_none());
+    }
+
+    #[tokio::test]
+    async fn meta_never_overwrites_a_monit_agent() {
+        let s = state().await;
+        let doc =
+            || crate::monit::xml::parse(include_bytes!("../tests/fixtures/status.xml")).unwrap();
+        let host_id = collector::ingest(&s, doc(), "127.0.0.1", None)
+            .await
+            .unwrap();
+        let token = generate_token();
+        sqlx::query(
+            "INSERT INTO checkins (host_id, name, token_hash, period, grace, created_at) VALUES (?, 'backup', ?, 3600, 60, ?)",
+        )
+        .bind(host_id)
+        .bind(token_hash(&token))
+        .bind(now())
+        .execute(&s.db)
+        .await
+        .unwrap();
+        let before = host_row(&s, host_id).await;
+        let r = meta(&s, &token, r#"{"os_name":"Hacked","cpu_count":1}"#).await;
+        assert_eq!(r.status(), StatusCode::CONFLICT);
+        let after = host_row(&s, host_id).await;
+        assert_eq!(after.os_name, before.os_name);
+        assert_eq!(after.cpu_count, before.cpu_count);
+        assert!(after.platform_updated_at.is_none());
+        assert!(
+            !set_platform(&s, host_id, &[("os_name", PlatformValue::Text(Some("x".into())))])
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn static_platform_update_through_the_host_api() {
+        let s = state().await;
+        let (_token, id) = make(&s, 3600, 600).await;
+        let host_id = fetch_full(&s.db, id).await.unwrap().unwrap().c.host_id;
+        let admin = crate::auth::User {
+            id: 1,
+            username: "admin".into(),
+            role: "admin".into(),
+            created_at: 0,
+            last_login: None,
+            auth_source: "local".into(),
+            sso: false,
+            email: None,
+            avatar: None,
+        };
+        let body = |v: Value| match v {
+            Value::Object(m) => axum::Json(m),
+            _ => unreachable!(),
+        };
+        let r = crate::api::hosts_update(
+            State(s.clone()),
+            admin.clone(),
+            Path(host_id),
+            body(json!({"os_name": "Linux", "os_release": "6.1.0", "cpu_count": 2, "description": "d"})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.0["os"]["name"], "Linux");
+        assert_eq!(r.0["os"]["release"], "6.1.0");
+        assert_eq!(r.0["cpu_count"], 2);
+        assert_eq!(r.0["description"], "d");
+        assert!(r.0["platform_updated_at"].is_i64());
+        let bad = crate::api::hosts_update(
+            State(s.clone()),
+            admin.clone(),
+            Path(host_id),
+            body(json!({"cpu_count": "many"})),
+        )
+        .await;
+        assert!(bad.is_err());
+
+        // A host with an agent is refused.
+        sqlx::query("UPDATE hosts SET agentless = 0 WHERE id = ?")
+            .bind(host_id)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        let conflict = crate::api::hosts_update(
+            State(s.clone()),
+            admin,
+            Path(host_id),
+            body(json!({"os_name": "x"})),
+        )
+        .await;
+        assert!(conflict.is_err());
+        assert_eq!(host_row(&s, host_id).await.os_name.as_deref(), Some("Linux"));
     }
 }

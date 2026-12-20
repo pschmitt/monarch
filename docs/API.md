@@ -127,6 +127,9 @@ interface HostDetail extends HostSummary {
 
 `PATCH /api/hosts/:id` (admin) body (all optional):
 `{"display_name","description","override_url","override_username","override_password","tls_skip_verify","muted_until","ignored"}`
+and, for hosts without a Monit agent only, the platform fields `distro`, `os_name`,
+`os_release` (the kernel release), `os_version`, `machine`, `cpu_count`, `mem_total_kb`, `swap_total_kb`
+(see [check-ins](checkins.md#platform-of-agent-less-hosts); `400` if invalid, `409` for a host with an agent)
 → `HostDetail`. `ignored` excludes the host from fleet health and notifications while retaining its status and events. Empty string clears a field. `muted_until: null` unmutes; `"forever"` silences notifications until manually unmuted.
 
 `DELETE /api/hosts/:id` (admin) → `204`.
@@ -404,12 +407,27 @@ URL shape is the one of healthchecks.io.
 | GET, POST | `/ping/:token/fail` | Failure: the check-in is `failed` |
 | GET, POST | `/ping/:token/log` | Stores the body only, no state change |
 | GET, POST | `/ping/:token/:status` | Exit status: `0` is a success, any other number a failure |
+| POST | `/ping/:token/meta` | JSON platform data of the host, see below; not a ping |
 
 The request body is optional; the last 10 KB of it are kept as text and shown on
 the service page. The answer is `200 OK` with the body `OK`, or `404` for an
 unknown token. A failure or a missing ping (no success or failure within
 `period + grace`) raises an event with state `failed`; the next success raises
 one with state `succeeded`.
+
+`POST /ping/:token/meta` takes a JSON object (body at most 16 KB) with any of
+`distro`, `os_name`, `os_release`, `os_version`, `machine` (strings, at most 256
+characters), `cpu_count` (1 to 100000), `mem_total_kb` and `swap_total_kb`
+(non-negative integers). All are optional; absent fields stay as they are, `null`
+or `""` clears one, unknown fields are rejected. `os_name`, `os_release` and
+`os_version` mean what Monit reports as `platform.name`, `release` and `version`:
+kernel name, kernel release (the kernel version) and kernel build string. It does
+not change the check-in's state, last ping or deadline. Answers `200 OK`, `400`
+(invalid body), `404` (unknown token) or `409` when the host has a Monit agent,
+whose reported data is never overwritten. The same fields exist in `os`,
+`cpu_count`, `mem_total_kb` and `swap_total_kb` of the host payload, where `os.distro`
+and `platform_updated_at` (unix time of the last such update, or `null`) are set only
+for agent-less hosts. Example, with `jq` and `curl`: see [check-ins](checkins.md#from-the-host).
 
 ### Management (admin)
 

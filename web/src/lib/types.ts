@@ -80,7 +80,9 @@ export interface HostSummary {
   poll: number;
   monit_version: string | null;
   monit_uptime: number | null;
-  os: { name: string | null; release: string | null; version: string | null; machine: string | null };
+  os: { name: string | null; release: string | null; version: string | null; machine: string | null; distro: string | null };
+  /** When an agent-less host's platform was last set (check-in metadata or an admin). */
+  platform_updated_at: number | null;
   cpu_count: number | null;
   mem_total_kb: number | null;
   swap_total_kb: number | null;

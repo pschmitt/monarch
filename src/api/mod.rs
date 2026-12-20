@@ -21,6 +21,8 @@ mod targets;
 mod tokens;
 
 pub use hosts::action_by_name as hosts_action;
+#[cfg(test)]
+pub use hosts::update as hosts_update;
 
 #[derive(Debug)]
 pub struct ApiError {

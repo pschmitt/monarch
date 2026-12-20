@@ -162,8 +162,9 @@
           {#if host.display_name && host.display_name !== host.hostname}<div class="num mt-1 text-xs text-fg-3">{host.hostname}</div>{/if}
           {#if host.description}<p class="mt-2 max-w-2xl text-[13px] text-fg-2">{host.description}</p>{/if}
           <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-fg-2">
-            <span>{host.os.name} {host.os.release}</span>
-            <span class="text-fg-3">{host.os.machine}</span>
+            {#if host.os.distro}<span>{host.os.distro}</span>{/if}
+            {#if host.os.name || host.os.release}<span>{[host.os.name, host.os.release].filter(Boolean).join(" ")}</span>{/if}
+            {#if host.os.machine}<span class="text-fg-3">{host.os.machine}</span>{/if}
             {#if host.cpu_count}<span class="flex items-center gap-1"><Cpu size={12} class="text-fg-3" />{host.cpu_count} CPU</span>{/if}
             {#if host.mem_total_kb}<span class="flex items-center gap-1"><MemoryStick size={12} class="text-fg-3" />{kb(host.mem_total_kb, 0)}</span>{/if}
             <span class="flex items-center gap-1"><Clock size={12} class="text-fg-3" />up {duration(live?.system.uptime ?? host.system.uptime)}</span>
