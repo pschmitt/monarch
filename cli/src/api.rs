@@ -254,6 +254,32 @@ impl Client {
             .await
     }
 
+    pub async fn checkin_pings(&self, id: u64, limit: u32) -> Result<Value> {
+        let request = self
+            .builder(Method::GET, &["api", "checkins", &id.to_string(), "pings"])
+            .query(&[("limit", limit)]);
+        self.send(request).await
+    }
+
+    /// Create (or, with `rotate`, replace) the ping key of a host.
+    pub async fn host_ping_key(&self, host: u64, rotate: bool) -> Result<Value> {
+        let request = self
+            .builder(
+                Method::POST,
+                &["api", "hosts", &host.to_string(), "ping-key"],
+            )
+            .json(&json!({ "rotate": rotate }));
+        self.send(request).await
+    }
+
+    pub async fn revoke_host_ping_key(&self, host: u64) -> Result<Value> {
+        self.send(self.builder(
+            Method::DELETE,
+            &["api", "hosts", &host.to_string(), "ping-key"],
+        ))
+        .await
+    }
+
     pub async fn targets(&self) -> Result<Value> {
         self.send(self.builder(Method::GET, &["api", "targets"]))
             .await

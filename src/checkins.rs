@@ -7,10 +7,12 @@
 //! unchanged. The ping endpoint has no session: the token is the credential.
 
 use anyhow::Result;
+use std::net::SocketAddr;
+
 use axum::{
     body::Bytes,
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{ConnectInfo, Path, State},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use rand::Rng;
@@ -39,6 +41,9 @@ pub struct CheckinRow {
     pub last_result: Option<String>,
     pub last_body: Option<String>,
     pub created_at: i64,
+    /// Declared in the rules file (see `rules.rs`); read-only in the API.
+    pub managed: i64,
+    pub token_from_file: i64,
 }
 
 impl CheckinRow {
@@ -85,6 +90,8 @@ impl CheckinFull {
             "last_body": c.last_body,
             "deadline": c.deadline(),
             "created_at": c.created_at,
+            "managed": c.managed != 0,
+            "token_from_file": c.token_from_file != 0,
         })
     }
 }
@@ -146,18 +153,82 @@ pub enum Kind {
 
 impl Kind {
     /// `start`, `fail`, `log`, or an exit status (0 = success), like healthchecks.io.
-    pub fn parse(s: &str) -> Option<Self> {
+    /// A numeric kind also returns its exit status.
+    pub fn parse_code(s: &str) -> Option<(Self, Option<i64>)> {
         match s {
-            "start" => Some(Self::Start),
-            "fail" => Some(Self::Fail),
-            "log" => Some(Self::Log),
+            "start" => Some((Self::Start, None)),
+            "fail" => Some((Self::Fail, None)),
+            "log" => Some((Self::Log, None)),
             _ => match s.parse::<u8>() {
-                Ok(0) => Some(Self::Success),
-                Ok(_) => Some(Self::Fail),
+                Ok(0) => Some((Self::Success, Some(0))),
+                Ok(n) => Some((Self::Fail, Some(i64::from(n)))),
                 Err(_) => None,
             },
         }
     }
+
+    /// The name stored in the ping log.
+    pub fn log_name(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Start => "start",
+            Self::Fail => "fail",
+            Self::Log => "log",
+        }
+    }
+}
+
+/// A ping as received: what the log keeps.
+#[derive(Debug, Clone, Copy)]
+pub struct Received<'a> {
+    pub kind: Kind,
+    pub exit_code: Option<i64>,
+    pub body: &'a [u8],
+    pub remote: Option<&'a str>,
+}
+
+impl<'a> Received<'a> {
+    pub fn new(kind: Kind, body: &'a [u8]) -> Self {
+        Self {
+            kind,
+            exit_code: None,
+            body,
+            remote: None,
+        }
+    }
+}
+
+/// Append a row to the ping log and drop the rows beyond the newest `keep`.
+pub async fn log_ping(
+    conn: &mut SqliteConnection,
+    checkin_id: i64,
+    ts: i64,
+    kind: &str,
+    rec: &Received<'_>,
+    keep: usize,
+) -> Result<()> {
+    let body = (!rec.body.is_empty()).then(|| tail_text(rec.body));
+    sqlx::query(
+        "INSERT INTO checkin_pings (checkin_id, ts, kind, exit_code, body, remote)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(checkin_id)
+    .bind(ts)
+    .bind(kind)
+    .bind(rec.exit_code)
+    .bind(body)
+    .bind(rec.remote)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM checkin_pings WHERE checkin_id = ?1 AND id NOT IN
+         (SELECT id FROM checkin_pings WHERE checkin_id = ?1 ORDER BY id DESC LIMIT ?2)",
+    )
+    .bind(checkin_id)
+    .bind(i64::try_from(keep).unwrap_or(i64::MAX))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// Write the service row mirroring a check-in. Keeps `state_since` while the state is unchanged.
@@ -178,6 +249,8 @@ async fn upsert_service(
         _ => ts,
     };
     let data = json!({
+        "checkin_id": c.id,
+        "managed": c.managed != 0,
         "period": c.period,
         "grace": c.grace,
         "last_ping": c.last_ping,
@@ -264,17 +337,23 @@ pub async fn publish_host(state: &SharedState, host_id: i64) -> Result<()> {
 }
 
 /// Handle a ping. Returns false for an unknown token.
-pub async fn ping(state: &SharedState, token: &str, kind: Kind, body: &[u8]) -> Result<bool> {
+pub async fn ping(state: &SharedState, token: &str, rec: Received<'_>) -> Result<bool> {
     let _guard = state.ingest_lock.lock().await;
     let hash = token_hash(token);
-    let Some(mut c) =
-        sqlx::query_as::<_, CheckinRow>("SELECT * FROM checkins WHERE token_hash = ?")
-            .bind(&hash)
-            .fetch_optional(&state.db)
-            .await?
+    let Some(c) = sqlx::query_as::<_, CheckinRow>("SELECT * FROM checkins WHERE token_hash = ?")
+        .bind(&hash)
+        .fetch_optional(&state.db)
+        .await?
     else {
         return Ok(false);
     };
+    ping_checkin(state, c, rec).await?;
+    Ok(true)
+}
+
+/// Record a ping of a known check-in. The caller holds the ingest lock.
+pub async fn ping_checkin(state: &SharedState, mut c: CheckinRow, rec: Received<'_>) -> Result<()> {
+    let kind = rec.kind;
     let ts = now();
     let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await?;
     let prev: String = sqlx::query_scalar(
@@ -286,7 +365,7 @@ pub async fn ping(state: &SharedState, token: &str, kind: Kind, body: &[u8]) -> 
     .await?
     .unwrap_or_else(|| "init".to_owned());
 
-    let text = (!body.is_empty()).then(|| tail_text(body));
+    let text = (!rec.body.is_empty()).then(|| tail_text(rec.body));
     let new_state = match kind {
         Kind::Success => "ok",
         Kind::Fail => "failed",
@@ -321,6 +400,8 @@ pub async fn ping(state: &SharedState, token: &str, kind: Kind, body: &[u8]) -> 
     .bind(c.id)
     .execute(&mut *tx)
     .await?;
+    let keep = state.config.ping_log_keep;
+    log_ping(&mut tx, c.id, ts, kind.log_name(), &rec, keep).await?;
     upsert_service(&mut tx, &c, &new_state, ts).await?;
     if matches!(kind, Kind::Success | Kind::Fail) {
         // An agent-less host has no other report; its last check-in is its last sign of life.
@@ -346,7 +427,7 @@ pub async fn ping(state: &SharedState, token: &str, kind: Kind, body: &[u8]) -> 
         publish_host(state, c.host_id).await?;
     }
     collector::publish_events(state, &events).await?;
-    Ok(true)
+    Ok(())
 }
 
 /// Mark check-ins failed that were not pinged within `period + grace`.
@@ -384,23 +465,47 @@ pub async fn check_overdue(state: &SharedState) -> Result<()> {
     Ok(())
 }
 
+/// The address of the client: the first `X-Forwarded-For` entry, else the peer.
+fn remote_of(headers: &HeaderMap, peer: SocketAddr) -> String {
+    collector::client_ip(headers).unwrap_or_else(|| peer.ip().to_string())
+}
+
 /// `GET|POST /ping/{token}`
 pub async fn ping_success(
     state: State<SharedState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(token): Path<String>,
     body: Bytes,
 ) -> Response {
-    handle(state.0, &token, Kind::Success, &body).await
+    let remote = remote_of(&headers, peer);
+    let rec = Received {
+        exit_code: None,
+        remote: Some(&remote),
+        ..Received::new(Kind::Success, &body)
+    };
+    handle(state.0, &token, rec).await
 }
 
 /// `GET|POST /ping/{token}/{kind}`
 pub async fn ping_kind(
     state: State<SharedState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path((token, kind)): Path<(String, String)>,
     body: Bytes,
 ) -> Response {
-    match Kind::parse(&kind) {
-        Some(k) => handle(state.0, &token, k, &body).await,
+    let remote = remote_of(&headers, peer);
+    match Kind::parse_code(&kind) {
+        Some((k, code)) => {
+            let rec = Received {
+                kind: k,
+                exit_code: code,
+                body: &body,
+                remote: Some(&remote),
+            };
+            handle(state.0, &token, rec).await
+        }
         None => not_found(),
     }
 }
@@ -443,7 +548,9 @@ pub fn parse_platform(
                 Value::String(s) => {
                     let s = s.trim();
                     if s.chars().count() > MAX_PLATFORM_TEXT {
-                        return Err(format!("{key} must be at most {MAX_PLATFORM_TEXT} characters"));
+                        return Err(format!(
+                            "{key} must be at most {MAX_PLATFORM_TEXT} characters"
+                        ));
                     }
                     if s.chars().any(char::is_control) {
                         return Err(format!("{key} must not contain control characters"));
@@ -527,22 +634,66 @@ pub async fn set_platform(
 /// not a ping: the check-in's state and deadline stay as they are.
 pub async fn ping_meta(
     State(state): State<SharedState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(token): Path<String>,
     body: Bytes,
 ) -> Response {
-    let host_id: Option<i64> =
-        match sqlx::query_scalar("SELECT host_id FROM checkins WHERE token_hash = ?")
-            .bind(token_hash(&token))
+    let remote = remote_of(&headers, peer);
+    meta_for_token(&state, &token, &body, Some(&remote)).await
+}
+
+async fn meta_for_token(
+    state: &SharedState,
+    token: &str,
+    body: &[u8],
+    remote: Option<&str>,
+) -> Response {
+    let row: Option<(i64, i64)> =
+        match sqlx::query_as("SELECT id, host_id FROM checkins WHERE token_hash = ?")
+            .bind(token_hash(token))
             .fetch_optional(&state.db)
             .await
         {
             Ok(id) => id,
             Err(e) => return internal(e.into()),
         };
-    let Some(host_id) = host_id else {
+    let Some((checkin_id, host_id)) = row else {
         return not_found();
     };
-    let map = match serde_json::from_slice::<Value>(&body) {
+    meta_for_checkin(state, checkin_id, host_id, body, remote).await
+}
+
+async fn meta_for_checkin(
+    state: &SharedState,
+    checkin_id: i64,
+    host_id: i64,
+    body: &[u8],
+    remote: Option<&str>,
+) -> Response {
+    // The upload is logged whatever its outcome, so a misbehaving client shows up.
+    let rec = Received {
+        exit_code: None,
+        remote,
+        ..Received::new(Kind::Log, body)
+    };
+    let logged = async {
+        let mut conn = state.db.acquire().await?;
+        log_ping(
+            &mut conn,
+            checkin_id,
+            now(),
+            "meta",
+            &rec,
+            state.config.ping_log_keep,
+        )
+        .await
+    }
+    .await;
+    if let Err(e) = logged {
+        return internal(e);
+    }
+    let map = match serde_json::from_slice::<Value>(body) {
         Ok(Value::Object(m)) => m,
         _ => {
             return (StatusCode::BAD_REQUEST, "body must be a JSON object\n").into_response();
@@ -552,7 +703,7 @@ pub async fn ping_meta(
         Ok(v) => v,
         Err(e) => return (StatusCode::BAD_REQUEST, format!("{e}\n")).into_response(),
     };
-    match set_platform(&state, host_id, &values).await {
+    match set_platform(state, host_id, &values).await {
         Ok(true) => "OK\n".into_response(),
         Ok(false) => (
             StatusCode::CONFLICT,
@@ -572,8 +723,8 @@ fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found\n").into_response()
 }
 
-async fn handle(state: SharedState, token: &str, kind: Kind, body: &[u8]) -> Response {
-    match ping(&state, token, kind, body).await {
+async fn handle(state: SharedState, token: &str, rec: Received<'_>) -> Response {
+    match ping(&state, token, rec).await {
         Ok(true) => "OK\n".into_response(),
         Ok(false) => not_found(),
         Err(e) => internal(e),
@@ -638,6 +789,14 @@ mod tests {
         (token, id)
     }
 
+    #[derive(sqlx::FromRow)]
+    struct LogRow {
+        kind: String,
+        exit_code: Option<i64>,
+        body: Option<String>,
+        remote: Option<String>,
+    }
+
     async fn svc_state(state: &SharedState) -> String {
         sqlx::query_scalar("SELECT state FROM services WHERE name = 'backup'")
             .fetch_one(&state.db)
@@ -673,9 +832,10 @@ mod tests {
         // Never starts inside a multi-byte character.
         let body = "é".repeat(MAX_BODY);
         assert!(!tail_text(body.as_bytes()).contains('\u{fffd}'));
-        assert_eq!(Kind::parse("0"), Some(Kind::Success));
-        assert_eq!(Kind::parse("2"), Some(Kind::Fail));
-        assert_eq!(Kind::parse("nope"), None);
+        assert_eq!(Kind::parse_code("0"), Some((Kind::Success, Some(0))));
+        assert_eq!(Kind::parse_code("2"), Some((Kind::Fail, Some(2))));
+        assert_eq!(Kind::parse_code("start"), Some((Kind::Start, None)));
+        assert_eq!(Kind::parse_code("nope"), None);
     }
 
     #[tokio::test]
@@ -685,15 +845,27 @@ mod tests {
         assert_eq!(svc_state(&s).await, "init");
 
         // /start and /log do not change the state.
-        assert!(ping(&s, &token, Kind::Start, b"").await.unwrap());
-        assert!(ping(&s, &token, Kind::Log, b"hello").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Start, b""))
+                .await
+                .unwrap()
+        );
+        assert!(
+            ping(&s, &token, Received::new(Kind::Log, b"hello"))
+                .await
+                .unwrap()
+        );
         assert_eq!(svc_state(&s).await, "init");
         let c = fetch_full(&s.db, id).await.unwrap().unwrap().c;
         assert!(c.last_start.is_some() && c.last_ping.is_none());
         assert_eq!(c.last_body.as_deref(), Some("hello"));
         assert!(events(&s).await.is_empty());
 
-        assert!(ping(&s, &token, Kind::Success, b"done").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Success, b"done"))
+                .await
+                .unwrap()
+        );
         assert_eq!(svc_state(&s).await, "ok");
         let c = fetch_full(&s.db, id).await.unwrap().unwrap().c;
         assert_eq!(c.last_result.as_deref(), Some("ok"));
@@ -701,16 +873,28 @@ mod tests {
         // init -> ok is not a recovery.
         assert!(events(&s).await.is_empty());
 
-        assert!(ping(&s, &token, Kind::Fail, b"boom").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Fail, b"boom"))
+                .await
+                .unwrap()
+        );
         assert_eq!(svc_state(&s).await, "failed");
         let ev = events(&s).await;
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].0, 1);
 
         // A second failure does not repeat the event; a success recovers.
-        assert!(ping(&s, &token, Kind::Fail, b"").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Fail, b""))
+                .await
+                .unwrap()
+        );
         assert_eq!(events(&s).await.len(), 1);
-        assert!(ping(&s, &token, Kind::Success, b"").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Success, b""))
+                .await
+                .unwrap()
+        );
         assert_eq!(svc_state(&s).await, "ok");
         let ev = events(&s).await;
         assert_eq!(ev.len(), 2);
@@ -725,13 +909,71 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ping_log_records_every_ping_and_keeps_the_newest() {
+        let cfg = Config {
+            ping_log_keep: 3,
+            ..Config::default()
+        };
+        let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        let s = crate::state::AppState::new(db, cfg, Settings::default()).unwrap();
+        let (token, id) = make(&s, 3600, 600).await;
+        let rec = |kind, code, body: &'static [u8]| Received {
+            kind,
+            exit_code: code,
+            body,
+            remote: Some("192.0.2.1"),
+        };
+        assert!(ping(&s, &token, rec(Kind::Start, None, b"")).await.unwrap());
+        assert!(
+            ping(&s, &token, rec(Kind::Success, Some(0), b"one"))
+                .await
+                .unwrap()
+        );
+        assert!(
+            ping(&s, &token, rec(Kind::Fail, Some(2), b"two"))
+                .await
+                .unwrap()
+        );
+        assert!(
+            ping(&s, &token, rec(Kind::Log, None, b"three"))
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            meta(&s, &token, r#"{"cpu_count":2}"#).await.status(),
+            StatusCode::OK
+        );
+        let rows: Vec<LogRow> = sqlx::query_as(
+            "SELECT kind, exit_code, body, remote FROM checkin_pings WHERE checkin_id = ? ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(&s.db)
+        .await
+        .unwrap();
+        // Only the newest three remain.
+        let kinds: Vec<&str> = rows.iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(kinds, ["fail", "log", "meta"]);
+        assert_eq!(rows[0].exit_code, Some(2));
+        assert_eq!(rows[0].body.as_deref(), Some("two"));
+        assert_eq!(rows[0].remote.as_deref(), Some("192.0.2.1"));
+        assert_eq!(rows[2].body.as_deref(), Some(r#"{"cpu_count":2}"#));
+        // Events stay state transitions only: one failure, nothing per ping.
+        assert_eq!(events(&s).await.len(), 1);
+    }
+
+    #[tokio::test]
     async fn unknown_token_is_not_found() {
         let s = state().await;
         let (_token, _) = make(&s, 3600, 600).await;
-        assert!(!ping(&s, "nope", Kind::Success, b"").await.unwrap());
-        let r = handle(s.clone(), "nope", Kind::Success, b"").await;
+        assert!(
+            !ping(&s, "nope", Received::new(Kind::Success, b""))
+                .await
+                .unwrap()
+        );
+        let r = handle(s.clone(), "nope", Received::new(Kind::Success, b"")).await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
-        let r = handle(s.clone(), &_token, Kind::Success, b"").await;
+        let r = handle(s.clone(), &_token, Received::new(Kind::Success, b"")).await;
         assert_eq!(r.status(), StatusCode::OK);
     }
 
@@ -764,7 +1006,11 @@ mod tests {
         check_overdue(&s).await.unwrap();
         assert_eq!(events(&s).await.len(), 1);
 
-        assert!(ping(&s, &token, Kind::Success, b"").await.unwrap());
+        assert!(
+            ping(&s, &token, Received::new(Kind::Success, b""))
+                .await
+                .unwrap()
+        );
         assert_eq!(svc_state(&s).await, "ok");
         let ev = events(&s).await;
         assert_eq!(ev.len(), 2);
@@ -793,6 +1039,8 @@ mod tests {
             last_result: None,
             last_body: None,
             created_at: now(),
+            managed: 0,
+            token_from_file: 0,
         };
         sqlx::query(
             "INSERT INTO checkins (host_id, name, token_hash, period, grace, created_at) VALUES (?, 'backup', ?, 3600, 60, ?)",
@@ -856,12 +1104,7 @@ mod tests {
     }
 
     async fn meta(state: &SharedState, token: &str, body: &str) -> Response {
-        ping_meta(
-            State(state.clone()),
-            Path(token.to_owned()),
-            Bytes::from(body.to_owned()),
-        )
-        .await
+        meta_for_token(state, token, body.as_bytes(), None).await
     }
 
     #[tokio::test]
@@ -877,7 +1120,10 @@ mod tests {
         assert_eq!(h.os_release.as_deref(), Some("6.12.1"));
         assert_eq!(h.os_version.as_deref(), Some("#1-NixOS SMP"));
         assert_eq!(h.machine.as_deref(), Some("x86_64"));
-        assert_eq!((h.cpu_count, h.mem_total_kb, h.swap_total_kb), (Some(8), Some(16384000), Some(0)));
+        assert_eq!(
+            (h.cpu_count, h.mem_total_kb, h.swap_total_kb),
+            (Some(8), Some(16384000), Some(0))
+        );
         assert!(h.platform_updated_at.is_some());
         // Not a ping: nothing about the check-in changed.
         let after = fetch_full(&s.db, id).await.unwrap().unwrap();
@@ -888,7 +1134,9 @@ mod tests {
 
         // Every field is optional: a partial update keeps the others, null clears.
         assert_eq!(
-            meta(&s, &token, r#"{"cpu_count":16,"distro":null}"#).await.status(),
+            meta(&s, &token, r#"{"cpu_count":16,"distro":null}"#)
+                .await
+                .status(),
             StatusCode::OK
         );
         let h = host_row(&s, before.c.host_id).await;
@@ -917,7 +1165,10 @@ mod tests {
             assert_eq!(r.status(), StatusCode::BAD_REQUEST, "{bad}");
         }
         let long = format!(r#"{{"distro":"{}"}}"#, "x".repeat(MAX_PLATFORM_TEXT + 1));
-        assert_eq!(meta(&s, &token, &long).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            meta(&s, &token, &long).await.status(),
+            StatusCode::BAD_REQUEST
+        );
         let host_id = fetch_full(&s.db, id).await.unwrap().unwrap().c.host_id;
         assert!(host_row(&s, host_id).await.platform_updated_at.is_none());
     }
@@ -948,9 +1199,13 @@ mod tests {
         assert_eq!(after.cpu_count, before.cpu_count);
         assert!(after.platform_updated_at.is_none());
         assert!(
-            !set_platform(&s, host_id, &[("os_name", PlatformValue::Text(Some("x".into())))])
-                .await
-                .unwrap()
+            !set_platform(
+                &s,
+                host_id,
+                &[("os_name", PlatformValue::Text(Some("x".into())))]
+            )
+            .await
+            .unwrap()
         );
     }
 
@@ -1010,6 +1265,9 @@ mod tests {
         )
         .await;
         assert!(conflict.is_err());
-        assert_eq!(host_row(&s, host_id).await.os_name.as_deref(), Some("Linux"));
+        assert_eq!(
+            host_row(&s, host_id).await.os_name.as_deref(),
+            Some("Linux")
+        );
     }
 }

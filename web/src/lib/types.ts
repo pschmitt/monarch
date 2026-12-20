@@ -39,6 +39,18 @@ export type ServiceType =
   | "net"
   | "checkin";
 
+/** One row of a check-in's ping log (`GET /api/checkins/{id}/pings`). */
+export interface CheckinPing {
+  id: number;
+  ts: number;
+  kind: "start" | "success" | "fail" | "log" | "meta";
+  exit_code: number | null;
+  body: string | null;
+  remote: string | null;
+  /** Seconds since the matching start, when the log has it. */
+  duration: number | null;
+}
+
 export type ServiceState = "ok" | "failed" | "unmonitored" | "pending" | "init";
 export type HostState = "ok" | "degraded" | "offline";
 export type EventState = "succeeded" | "failed" | "changed" | "changed_not" | "init";

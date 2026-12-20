@@ -354,7 +354,7 @@ async fn merge_host_rows(state: &SharedState, candidate_id: i64, old_id: i64) ->
     Ok(old_id)
 }
 
-fn client_ip(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn client_ip(headers: &HeaderMap) -> Option<String> {
     let v = headers.get("x-forwarded-for")?.to_str().ok()?;
     v.split(',')
         .next()

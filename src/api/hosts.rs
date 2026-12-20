@@ -387,10 +387,7 @@ pub async fn update(
             ));
         }
     }
-    for (key, value) in body
-        .iter()
-        .filter(|(k, _)| !checkins::is_platform_field(k))
-    {
+    for (key, value) in body.iter().filter(|(k, _)| !checkins::is_platform_field(k)) {
         let column = match key.as_str() {
             "display_name" | "description" | "override_url" | "override_username"
             | "override_password" => key.as_str(),

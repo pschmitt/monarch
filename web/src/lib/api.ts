@@ -2,6 +2,7 @@ import type {
   ApiToken,
   Channel,
   CheckAlert,
+  CheckinPing,
   EventKind,
   EventsResponse,
   HostAccess,
@@ -149,6 +150,7 @@ export const api = {
   saveCheckAlert: (hostId: number, service: string, a: { muted: boolean; events: string[] | null; channels: number[] | null }) =>
     request<CheckAlert>("PUT", `/api/hosts/${hostId}/services/${enc(service)}/alerts`, a),
   resetCheckAlert: (hostId: number, service: string) => request<void>("DELETE", `/api/hosts/${hostId}/services/${enc(service)}/alerts`),
+  checkinPings: (id: number, limit = 50) => request<CheckinPing[]>("GET", `/api/checkins/${id}/pings?limit=${limit}`),
   eventKinds: () => request<EventKind[]>("GET", "/api/events/kinds"),
   pushKey: () => request<{ public_key: string }>("GET", "/api/push/key"),
   pushSubscriptions: () => request<PushSubscriptionInfo[]>("GET", "/api/push/subscriptions"),

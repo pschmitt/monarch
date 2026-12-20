@@ -98,6 +98,7 @@ pub fn router() -> Router<SharedState> {
             axum::routing::patch(checkins::update).delete(checkins::remove),
         )
         .route("/checkins/{id}/token", post(checkins::rotate))
+        .route("/checkins/{id}/pings", get(checkins::pings))
         .route("/checks/alerts", get(check_alerts::list))
         .route(
             "/hosts/{id}/services/{name}/alerts",

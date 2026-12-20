@@ -46,6 +46,8 @@ pub struct Config {
     /// Allow admins to create "exec" notification channels, which run a command
     /// on the server. Off by default: it turns an admin login into code execution.
     pub allow_exec_channels: bool,
+    /// Pings kept per check-in in the ping log (the newest ones).
+    pub ping_log_keep: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -170,6 +172,7 @@ impl Default for Config {
             oidc: None,
             disable_password_login: false,
             allow_exec_channels: false,
+            ping_log_keep: 100,
         }
     }
 }

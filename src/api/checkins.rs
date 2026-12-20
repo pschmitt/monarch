@@ -3,7 +3,7 @@
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
 };
 use serde::Deserialize;
@@ -291,4 +291,68 @@ pub async fn rotate(
     v["ping_url"] = json!(format!("{}/ping/{token}", base_url(&state, &headers).await));
     v["token"] = json!(token);
     Ok(Json(v))
+}
+
+#[derive(sqlx::FromRow)]
+struct PingRow {
+    id: i64,
+    ts: i64,
+    kind: String,
+    exit_code: Option<i64>,
+    body: Option<String>,
+    remote: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct PingsQuery {
+    limit: Option<i64>,
+}
+
+/// `GET /api/checkins/{id}/pings?limit=`: the ping log, newest first. A success or
+/// failure carries `duration` (seconds) when the log holds the `start` it belongs to.
+pub async fn pings(
+    State(state): State<SharedState>,
+    user: User,
+    Path(id): Path<i64>,
+    Query(q): Query<PingsQuery>,
+) -> ApiResult<Json<Vec<Value>>> {
+    user.require(Role::Admin)?;
+    load(&state, id).await?;
+    let limit = q.limit.unwrap_or(50).clamp(1, 1000);
+    // One more row than asked for, so the oldest shown ping can still find its start.
+    let rows: Vec<PingRow> = sqlx::query_as(
+        "SELECT id, ts, kind, exit_code, body, remote FROM checkin_pings
+         WHERE checkin_id = ? ORDER BY id DESC LIMIT ?",
+    )
+    .bind(id)
+    .bind(limit + 1)
+    .fetch_all(&state.db)
+    .await?;
+    let mut out = Vec::new();
+    for (i, p) in rows.iter().take(limit as usize).enumerate() {
+        let mut duration = None;
+        if p.kind == "success" || p.kind == "fail" {
+            // The nearest older start, unless another result lies in between.
+            for older in rows.iter().skip(i + 1) {
+                match older.kind.as_str() {
+                    "start" => {
+                        duration = Some(p.ts - older.ts);
+                        break;
+                    }
+                    "success" | "fail" => break,
+                    _ => {}
+                }
+            }
+        }
+        out.push(json!({
+            "id": p.id,
+            "ts": p.ts,
+            "kind": p.kind,
+            "exit_code": p.exit_code,
+            "body": p.body,
+            "remote": p.remote,
+            "duration": duration,
+        }));
+    }
+    Ok(Json(out))
 }

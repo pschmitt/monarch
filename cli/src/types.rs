@@ -202,6 +202,33 @@ pub struct HostSummary {
     pub muted_until: Option<MutedUntil>,
     pub can_act: bool,
     pub source: Option<String>,
+    /// `open` or `whitelist`; only in the answer for a single host.
+    pub policy: Option<String>,
+    pub policy_source: Option<String>,
+    pub ping_auth: Option<String>,
+    pub ping_key_set: bool,
+    /// Services and check-ins the whitelist turned away.
+    pub rejected: Vec<Rejected>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Rejected {
+    pub kind: String,
+    pub name: String,
+    pub since: f64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct CheckinPing {
+    pub id: u64,
+    pub ts: f64,
+    pub kind: String,
+    pub exit_code: Option<i64>,
+    pub body: Option<String>,
+    pub remote: Option<String>,
+    pub duration: Option<f64>,
 }
 
 impl HostSummary {
@@ -353,6 +380,10 @@ pub struct Checkin {
     pub state: String,
     pub last_ping: Option<f64>,
     pub last_result: Option<String>,
+    pub last_body: Option<String>,
+    pub deadline: Option<f64>,
+    /// Declared in the server's rules file; cannot be edited.
+    pub managed: bool,
     /// Only in the answers of `create` and `rotate`.
     pub ping_url: Option<String>,
 }

@@ -443,6 +443,20 @@ for agent-less hosts. Example, with `jq` and `curl`: see [check-ins](checkins.md
   agent-less host when it was the last check-in
 - `POST /api/checkins/:id/token` → `Checkin` with a new `ping_url` and `token`;
   the old URL stops working
+- `GET /api/checkins/:id/pings?limit=50` → `Ping[]`, newest first (`limit` 1 to 1000,
+  at most `ping_log_keep` rows exist, default 100). Every ping, including `meta`
+  uploads, is logged; none of them raises an event.
+
+```ts
+interface Ping {
+  id: number; ts: number;                        // unix time
+  kind: "start" | "success" | "fail" | "log" | "meta";
+  exit_code: number | null;                      // from /ping/:token/:status
+  body: string | null;                           // last 10 KB
+  remote: string | null;                         // client address (X-Forwarded-For aware)
+  duration: number | null;                       // seconds since the matching start, if logged
+}
+```
 
 ```ts
 interface Checkin {

@@ -69,7 +69,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Status(args) => commands::status(&ctx, args.check).await,
         Command::Hosts => ok(commands::hosts(&ctx).await),
-        Command::Host { host } => ok(commands::host(&ctx, host).await),
+        Command::Host(args) => ok(commands::host_command(&ctx, args).await),
         Command::Services(args) => ok(commands::services(&ctx, args).await),
         Command::Events(args) => ok(commands::events(&ctx, args).await),
         Command::Ack { ids } => ok(commands::ack(&ctx, ids).await),

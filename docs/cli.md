@@ -91,6 +91,8 @@ name is an error that lists the candidates.
 | `monarchctl targets poll <target>` | Poll a target now by id or name; exits 1 if the poll failed |
 | `monarchctl checkin` | List [check-ins](checkins.md) |
 | `monarchctl checkin create <host> <name> --period 1d [--grace 1h]` | Create a check-in and print its ping URL, which is shown only once |
+| `monarchctl checkin show <name-or-id> [--host H]` | Details of a check-in |
+| `monarchctl checkin log <name-or-id> [--host H] [-n N] [--bodies]` | The ping log of a check-in, newest first |
 | `monarchctl checkin rm <id>` | Delete a check-in |
 | `monarchctl checkin rotate <id>` | Replace the ping URL and print the new one |
 | `monarchctl platform <host> [--distro T] [--os-name T] [--kernel T] [--os-version T] [--machine T] [--cpus N] [--mem-kb N] [--swap-kb N]` | Set the platform of an agent-less host, see below |

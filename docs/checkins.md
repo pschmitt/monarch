@@ -41,6 +41,23 @@ curl -fsS -m 10 --retry 5 -X POST --data-binary @backup.log \
 GET and POST both work. The optional body, at most the last 10 KB, is shown on
 the check-in's service page.
 
+## Ping log
+
+Every ping is also written to a log: time, kind (`start`, `success`, `fail`, `log`, `meta`),
+exit status if the URL had one, the body (the same last 10 KB as above) and the address it
+came from (the first `X-Forwarded-For` entry behind a reverse proxy). The newest 100 pings
+per check-in are kept; change that with `ping_log_keep` in the
+[configuration](configuration.md). The log raises no events and no notifications: events
+remain state transitions (failed, recovered, overdue).
+
+```sh
+monarchctl checkin log backup --host laptop -n 20
+```
+
+The service page of a check-in shows the same table to admins, with the duration from the
+matching `start` when there is one, and the body expandable per row. See
+[`GET /api/checkins/:id/pings`](API.md#check-ins).
+
 ## monarch-ping
 
 `monarch-ping` is a small client in the spirit of runitor. It wraps a command: it pings

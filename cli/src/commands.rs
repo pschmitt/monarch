@@ -3,23 +3,25 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use serde_json::{Value, json};
 
 use crate::api::{Client, decode};
-use crate::cli::{CheckinCommand, EventsArgs, PlatformArgs, ServicesArgs, TargetsCommand};
+use crate::cli::{
+    CheckinCommand, EventsArgs, HostArgs, HostCommand, PlatformArgs, ServicesArgs, TargetsCommand,
+};
 use crate::duration;
 use crate::fmt::{
     self, Cell, Palette, Table, Tone, ago, clock, event_badge, event_tone, host_badge, host_tone,
     service_badge, service_tone,
 };
 use crate::resolve::{self, Candidate};
-use crate::types::Checkin;
 use crate::types::{
     Action, Event, EventsResponse, HostDetail, HostState, HostSummary, MutedUntil, Overview,
     ServicesResponse, StreamMessage, Target,
 };
+use crate::types::{Checkin, CheckinPing};
 
 pub struct Ctx {
     pub client: Client,
@@ -253,6 +255,55 @@ pub async fn hosts(ctx: &Ctx) -> Result<()> {
     Ok(())
 }
 
+pub async fn host_command(ctx: &Ctx, args: &HostArgs) -> Result<()> {
+    match (&args.command, &args.host) {
+        (
+            Some(HostCommand::PingKey {
+                host,
+                rotate,
+                revoke,
+            }),
+            _,
+        ) => ping_key(ctx, host, *rotate, *revoke).await,
+        (None, Some(host)) => self::host(ctx, host).await,
+        (None, None) => bail!("give a host, or a subcommand (see `monarchctl host --help`)"),
+    }
+}
+
+async fn ping_key(ctx: &Ctx, query: &str, rotate: bool, revoke: bool) -> Result<()> {
+    let host = ctx.host(query).await?;
+    if revoke {
+        ctx.client.revoke_host_ping_key(host.id).await?;
+        if ctx.json {
+            return print_json(&json!({ "revoked": host.id }));
+        }
+        println!(
+            "{} removed the ping key of {}",
+            ctx.paint(Tone::Good, "✔"),
+            host.label()
+        );
+        return Ok(());
+    }
+    let raw = ctx.client.host_ping_key(host.id, rotate).await?;
+    if ctx.json {
+        return print_json(&raw);
+    }
+    println!(
+        "{} {} the ping key of {}",
+        ctx.paint(Tone::Good, "✔"),
+        if rotate { "replaced" } else { "created" },
+        host.label()
+    );
+    if let Some(url) = raw.get("ping_url").and_then(Value::as_str) {
+        println!("{url}");
+        eprintln!(
+            "This key is shown only once. Replace <slug> by the name of a job; the check-in is\n\
+             created on its first ping (policy open). Append /start, /fail or /<exit code> as usual."
+        );
+    }
+    Ok(())
+}
+
 pub async fn host(ctx: &Ctx, query: &str) -> Result<()> {
     let summary = ctx.host(query).await?;
     let raw = ctx.client.host(summary.id).await?;
@@ -302,6 +353,22 @@ pub async fn host(ctx: &Ctx, query: &str) -> Result<()> {
         if let Some(ts) = h.platform_updated_at {
             field("platform", format!("updated {}", ago(Some(ts))));
         }
+    }
+    if let Some(policy) = &h.policy {
+        let source = h.policy_source.as_deref().unwrap_or("default");
+        field("policy", format!("{policy}  ({source})"));
+    }
+    if h.ping_auth.as_deref() == Some("basic") {
+        field("ping auth", "basic".to_owned());
+    }
+    if h.ping_key_set {
+        field("ping key", "set".to_owned());
+    }
+    for r in &h.rejected {
+        field(
+            "rejected",
+            format!("{} {} (since {})", r.kind, r.name, ago(Some(r.since))),
+        );
     }
     field("last seen", ago(Some(h.last_seen)));
     if let Some(uptime) = h.system.uptime {
@@ -688,7 +755,11 @@ pub async fn checkin(ctx: &Ctx, command: Option<&CheckinCommand>) -> Result<()> 
                 table.row(vec![
                     Cell::dim(c.id.to_string()),
                     Cell::plain(c.host.clone()),
-                    Cell::plain(c.name.clone()),
+                    Cell::plain(if c.managed {
+                        format!("{} (managed)", c.name)
+                    } else {
+                        c.name.clone()
+                    }),
                     state,
                     Cell::dim(fmt::short_duration(c.period as f64)),
                     Cell::dim(fmt::short_duration(c.grace as f64)),
@@ -709,6 +780,79 @@ pub async fn checkin(ctx: &Ctx, command: Option<&CheckinCommand>) -> Result<()> 
             let raw = ctx.client.create_checkin(host, name, period, grace).await?;
             print_ping_url(ctx, raw, "created")
         }
+        Some(CheckinCommand::Show { check, host }) => {
+            let c = find_checkin(ctx, check, host.as_deref()).await?;
+            if ctx.json {
+                return print_json(&c.1);
+            }
+            let c = c.0;
+            let field = |name: &str, value: String| {
+                println!("  {:<10}{value}", ctx.paint(Tone::Dim, name));
+            };
+            println!(
+                "{}/{}",
+                ctx.paint(Tone::Bold, &c.host),
+                ctx.paint(Tone::Bold, &c.name)
+            );
+            field("id", c.id.to_string());
+            field("state", c.state.clone());
+            field("period", fmt::short_duration(c.period as f64));
+            field("grace", fmt::short_duration(c.grace as f64));
+            field("last ping", ago(c.last_ping));
+            if let Some(d) = c.deadline {
+                field("alerts at", clock(d));
+            }
+            if c.managed {
+                field(
+                    "managed",
+                    "declared in the rules file (read-only)".to_owned(),
+                );
+            }
+            if let Some(body) = c.last_body.as_deref().filter(|b| !b.is_empty()) {
+                println!("\n{body}");
+            }
+            Ok(())
+        }
+        Some(CheckinCommand::Log {
+            check,
+            host,
+            limit,
+            bodies,
+        }) => {
+            let (c, _) = find_checkin(ctx, check, host.as_deref()).await?;
+            let raw = ctx.client.checkin_pings(c.id, *limit).await?;
+            if ctx.json {
+                return print_json(&raw);
+            }
+            let pings: Vec<CheckinPing> = decode(raw)?;
+            let mut table = Table::new(&["TIME", "KIND", "EXIT", "DURATION", "FROM"]);
+            for p in &pings {
+                let kind = match p.kind.as_str() {
+                    "success" => Cell::new("✔ success", Tone::Good),
+                    "fail" => Cell::new("✘ fail", Tone::Bad),
+                    other => Cell::dim(other.to_owned()),
+                };
+                table.row(vec![
+                    Cell::plain(clock(p.ts)),
+                    kind,
+                    Cell::dim(p.exit_code.map(|c| c.to_string()).unwrap_or_default()),
+                    Cell::dim(p.duration.map(fmt::short_duration).unwrap_or_default()),
+                    Cell::dim(p.remote.clone().unwrap_or_default()),
+                ]);
+            }
+            println!("{}", table.render(ctx.palette));
+            if *bodies {
+                for p in pings.iter().filter(|p| p.body.is_some()) {
+                    println!(
+                        "\n{} {}\n{}",
+                        ctx.paint(Tone::Dim, clock(p.ts)),
+                        p.kind,
+                        p.body.as_deref().unwrap_or_default()
+                    );
+                }
+            }
+            Ok(())
+        }
         Some(CheckinCommand::Rm { id }) => {
             ctx.client.delete_checkin(*id).await?;
             if ctx.json {
@@ -721,6 +865,37 @@ pub async fn checkin(ctx: &Ctx, command: Option<&CheckinCommand>) -> Result<()> 
             let raw = ctx.client.rotate_checkin(*id).await?;
             print_ping_url(ctx, raw, "rotated the token of")
         }
+    }
+}
+
+/// Find a check-in by id or name; returns it with its raw JSON.
+async fn find_checkin(ctx: &Ctx, check: &str, host: Option<&str>) -> Result<(Checkin, Value)> {
+    let raw = ctx.client.checkins().await?;
+    let list = raw.as_array().cloned().unwrap_or_default();
+    let by_id = check.parse::<u64>().ok();
+    let mut found: Vec<(Checkin, Value)> = Vec::new();
+    for item in list {
+        let c: Checkin = decode(item.clone())?;
+        let name_ok = by_id == Some(c.id) || c.name.eq_ignore_ascii_case(check);
+        let host_ok = host.is_none_or(|h| c.host.eq_ignore_ascii_case(h));
+        if name_ok && host_ok {
+            found.push((c, item));
+        }
+    }
+    match found.len() {
+        0 => bail!(
+            "no check-in {check:?}{}",
+            host.map(|h| format!(" on {h}")).unwrap_or_default()
+        ),
+        1 => Ok(found.remove(0)),
+        _ => bail!(
+            "several check-ins match {check:?}; use the id or --host ({})",
+            found
+                .iter()
+                .map(|(c, _)| format!("{}/{} = {}", c.host, c.name, c.id))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     }
 }
 

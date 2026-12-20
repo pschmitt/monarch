@@ -14,6 +14,8 @@ collector_allow_anonymous = false
 collector_allowlist = [ "10.20.0.0/16", "example.com" ]
 collector_denylist = [ "192.0.2.10", "blocked.example.net" ]
 session_days = 30
+# Pings kept per check-in in the ping log (the newest ones)
+ping_log_keep = 100
 initial_admin_user = "admin"
 initial_admin_password_file = "/run/secrets/monarch-admin"
 

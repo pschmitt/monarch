@@ -50,11 +50,8 @@ pub enum Command {
     Status(StatusArgs),
     /// List hosts
     Hosts,
-    /// Show one host with its services
-    Host {
-        /// Host id, hostname or display name
-        host: String,
-    },
+    /// Show one host with its services, or manage its ping key
+    Host(HostArgs),
     /// List services of all hosts
     Services(ServicesArgs),
     /// List events
@@ -239,6 +236,33 @@ impl PlatformArgs {
     }
 }
 
+#[derive(Debug, Args)]
+#[command(args_conflicts_with_subcommands = true)]
+pub struct HostArgs {
+    /// Host id, hostname or display name
+    pub host: Option<String>,
+    #[command(subcommand)]
+    pub command: Option<HostCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HostCommand {
+    /// Create or replace the ping key of a host (shown only once)
+    ///
+    /// With the key, jobs create check-ins on first use through
+    /// `POST /ping/k/<key>/<slug>` (hosts with the `open` policy).
+    PingKey {
+        /// Host id, hostname or display name
+        host: String,
+        /// Replace the existing key
+        #[arg(long)]
+        rotate: bool,
+        /// Remove the key
+        #[arg(long, conflicts_with = "rotate")]
+        revoke: bool,
+    },
+}
+
 #[derive(Debug, Subcommand)]
 pub enum CheckinCommand {
     /// List check-ins (the default)
@@ -255,6 +279,28 @@ pub enum CheckinCommand {
         /// How long to wait beyond the period before alerting
         #[arg(long, value_name = "DURATION", default_value = "1h")]
         grace: String,
+    },
+    /// Show a check-in
+    Show {
+        /// Check-in id or name
+        check: String,
+        /// Hostname, to tell apart check-ins of the same name
+        #[arg(long)]
+        host: Option<String>,
+    },
+    /// Show the ping log of a check-in
+    Log {
+        /// Check-in id or name
+        check: String,
+        /// Hostname, to tell apart check-ins of the same name
+        #[arg(long)]
+        host: Option<String>,
+        /// Number of pings to show
+        #[arg(short = 'n', long, default_value_t = 20)]
+        limit: u32,
+        /// Also print the body of each ping
+        #[arg(long)]
+        bodies: bool,
     },
     /// Delete a check-in
     Rm {
@@ -313,8 +359,19 @@ mod tests {
     fn platform_needs_a_field_and_builds_a_patch() {
         assert!(Cli::try_parse_from(["monarchctl", "platform", "nas"]).is_err());
         let cli = Cli::try_parse_from([
-            "monarchctl", "platform", "nas", "--distro", "Debian 12", "--kernel", "6.1.0",
-            "--cpus", "4", "--swap-kb", "0", "--os-version", "",
+            "monarchctl",
+            "platform",
+            "nas",
+            "--distro",
+            "Debian 12",
+            "--kernel",
+            "6.1.0",
+            "--cpus",
+            "4",
+            "--swap-kb",
+            "0",
+            "--os-version",
+            "",
         ])
         .unwrap();
         let Some(Command::Platform(args)) = cli.command else {

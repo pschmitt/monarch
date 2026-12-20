@@ -8,6 +8,7 @@
   import { can, clock, fleet, theme, toastError } from "../lib/state.svelte";
   import { hostHref } from "../lib/router.svelte";
   import Badge from "../lib/components/Badge.svelte";
+  import CheckinPings from "../lib/components/CheckinPings.svelte";
   import CheckAlerts from "../lib/components/CheckAlerts.svelte";
   import Empty from "../lib/components/Empty.svelte";
   import EventsList from "../lib/components/EventsList.svelte";
@@ -149,6 +150,10 @@
     {/if}
 
     <ServiceDetails service={svc} />
+
+    {#if svc.type === "checkin" && svc.data?.checkin_id && can("admin")}
+      <CheckinPings checkinId={svc.data.checkin_id} version={svc.data.last_ping ?? 0} />
+    {/if}
 
     {#if charts.length}
       <div class="flex flex-wrap items-center justify-between gap-3">
