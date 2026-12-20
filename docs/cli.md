@@ -93,6 +93,7 @@ name is an error that lists the candidates.
 | `monarchctl checkin create <host> <name> --period 1d [--grace 1h]` | Create a check-in and print its ping URL, which is shown only once |
 | `monarchctl checkin rm <id>` | Delete a check-in |
 | `monarchctl checkin rotate <id>` | Replace the ping URL and print the new one |
+| `monarchctl platform <host> [--distro T] [--os-name T] [--kernel T] [--os-version T] [--machine T] [--cpus N] [--mem-kb N] [--swap-kb N]` | Set the platform of an agent-less host, see below |
 | `monarchctl completions <shell>` | Print a completion script |
 | `monarchctl tui` | Open the terminal UI |
 
@@ -234,3 +235,16 @@ The module installs the package and writes `/etc/monarchctl/config.toml`:
 
 `nixosModules.monarchctl` is separate from `nixosModules.default`, which sets up
 the server.
+
+## Platform of agent-less hosts
+
+```sh
+monarchctl platform nas --distro "Debian 12 (bookworm)" --kernel 6.1.0-18 --machine aarch64 --cpus 4
+monarchctl platform nas --distro ""        # an empty value clears a field
+```
+
+At least one flag is required, all are optional. `--kernel` is `--os-release`, the kernel
+release; `--os-name` is the kernel name (`Linux`) and `--os-version` the kernel build
+string, as in Monit reports. A host with a Monit agent is refused: its platform comes from
+the agent. `monarchctl host <host>` shows what is set. See
+[check-ins](checkins.md#platform-of-agent-less-hosts).

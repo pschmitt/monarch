@@ -102,6 +102,8 @@ pub enum Command {
         #[command(subcommand)]
         command: Option<CheckinCommand>,
     },
+    /// Set the platform of an agent-less host (OS, kernel, CPUs, memory)
+    Platform(PlatformArgs),
     /// Print a shell completion script
     Completions {
         #[arg(value_enum)]
@@ -168,6 +170,73 @@ pub struct EventsArgs {
     /// Keep running and print new events as they arrive
     #[arg(long, short = 'f')]
     pub follow: bool,
+}
+
+/// Each flag is optional; an empty value (`--distro ""`) clears that field.
+#[derive(Debug, Args)]
+#[command(group(
+    ArgGroup::new("fields").required(true).multiple(true).args([
+        "distro", "os_name", "os_release", "os_version", "machine", "cpus", "mem_kb", "swap_kb",
+    ])
+))]
+pub struct PlatformArgs {
+    /// Host id, hostname or display name (a host without Monit agent)
+    pub host: String,
+    /// Distribution, e.g. "NixOS 25.11 (Xantusia)"
+    #[arg(long, value_name = "TEXT")]
+    pub distro: Option<String>,
+    /// Kernel name, as `uname -s` prints it (Linux)
+    #[arg(long, value_name = "TEXT")]
+    pub os_name: Option<String>,
+    /// Kernel release, as `uname -r` prints it
+    #[arg(long, alias = "kernel", value_name = "TEXT")]
+    pub os_release: Option<String>,
+    /// Kernel build string, as `uname -v` prints it
+    #[arg(long, value_name = "TEXT")]
+    pub os_version: Option<String>,
+    /// Architecture, as `uname -m` prints it
+    #[arg(long, value_name = "TEXT")]
+    pub machine: Option<String>,
+    /// Number of CPUs
+    #[arg(long, value_name = "N")]
+    pub cpus: Option<u32>,
+    /// Memory in KiB (as in /proc/meminfo)
+    #[arg(long, value_name = "KIB")]
+    pub mem_kb: Option<u64>,
+    /// Swap in KiB
+    #[arg(long, value_name = "KIB")]
+    pub swap_kb: Option<u64>,
+}
+
+impl PlatformArgs {
+    /// The `PATCH /api/hosts/{id}` body for the flags that were given.
+    pub fn body(&self) -> serde_json::Value {
+        let mut m = serde_json::Map::new();
+        let mut put = |k: &str, v: serde_json::Value| {
+            m.insert(k.to_owned(), v);
+        };
+        for (k, v) in [
+            ("distro", &self.distro),
+            ("os_name", &self.os_name),
+            ("os_release", &self.os_release),
+            ("os_version", &self.os_version),
+            ("machine", &self.machine),
+        ] {
+            if let Some(v) = v {
+                put(k, serde_json::Value::from(v.as_str()));
+            }
+        }
+        for (k, v) in [
+            ("cpu_count", self.cpus.map(u64::from)),
+            ("mem_total_kb", self.mem_kb),
+            ("swap_total_kb", self.swap_kb),
+        ] {
+            if let Some(v) = v {
+                put(k, serde_json::Value::from(v));
+            }
+        }
+        serde_json::Value::Object(m)
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -238,6 +307,27 @@ mod tests {
         assert_eq!(host, "web");
         assert_eq!(args, ["nginx", "sshd", "restart"]);
         assert!(Cli::try_parse_from(["monarchctl", "action", "web", "restart"]).is_err());
+    }
+
+    #[test]
+    fn platform_needs_a_field_and_builds_a_patch() {
+        assert!(Cli::try_parse_from(["monarchctl", "platform", "nas"]).is_err());
+        let cli = Cli::try_parse_from([
+            "monarchctl", "platform", "nas", "--distro", "Debian 12", "--kernel", "6.1.0",
+            "--cpus", "4", "--swap-kb", "0", "--os-version", "",
+        ])
+        .unwrap();
+        let Some(Command::Platform(args)) = cli.command else {
+            panic!("not a platform command")
+        };
+        assert_eq!(args.host, "nas");
+        assert_eq!(
+            args.body(),
+            serde_json::json!({
+                "distro": "Debian 12", "os_release": "6.1.0", "os_version": "",
+                "cpu_count": 4, "swap_total_kb": 0
+            })
+        );
     }
 
     #[test]

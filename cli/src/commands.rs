@@ -8,7 +8,7 @@ use clap::ValueEnum;
 use serde_json::{Value, json};
 
 use crate::api::{Client, decode};
-use crate::cli::{CheckinCommand, EventsArgs, ServicesArgs, TargetsCommand};
+use crate::cli::{CheckinCommand, EventsArgs, PlatformArgs, ServicesArgs, TargetsCommand};
 use crate::duration;
 use crate::fmt::{
     self, Cell, Palette, Table, Tone, ago, clock, event_badge, event_tone, host_badge, host_tone,
@@ -274,6 +274,9 @@ pub async fn host(ctx: &Ctx, query: &str) -> Result<()> {
     if let Some(description) = h.description.as_deref().filter(|d| !d.is_empty()) {
         field("about", description.to_owned());
     }
+    if let Some(distro) = h.os.distro.as_deref().filter(|d| !d.is_empty()) {
+        field("distro", distro.to_owned());
+    }
     let os = [&h.os.name, &h.os.release, &h.os.machine]
         .into_iter()
         .flatten()
@@ -282,6 +285,23 @@ pub async fn host(ctx: &Ctx, query: &str) -> Result<()> {
         .join(" ");
     if !os.is_empty() {
         field("os", os);
+    }
+    if h.agentless {
+        let hardware = [
+            h.cpu_count.map(|n| format!("{n} CPU")),
+            h.mem_total_kb.map(|k| format!("{} MiB RAM", k / 1024)),
+            h.swap_total_kb.map(|k| format!("{} MiB swap", k / 1024)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+        if !hardware.is_empty() {
+            field("hardware", hardware);
+        }
+        if let Some(ts) = h.platform_updated_at {
+            field("platform", format!("updated {}", ago(Some(ts))));
+        }
     }
     field("last seen", ago(Some(h.last_seen)));
     if let Some(uptime) = h.system.uptime {
@@ -547,6 +567,20 @@ pub async fn mute(ctx: &Ctx, query: &str, duration: Option<&str>) -> Result<()> 
         .map_or_else(|| "?".to_owned(), describe_mute);
     println!(
         "{} muted {} {when}",
+        ctx.paint(Tone::Good, "✔"),
+        host.label()
+    );
+    Ok(())
+}
+
+pub async fn platform(ctx: &Ctx, args: &PlatformArgs) -> Result<()> {
+    let host = ctx.host(&args.host).await?;
+    let raw = ctx.client.patch_host(host.id, &args.body()).await?;
+    if ctx.json {
+        return print_json(&raw);
+    }
+    println!(
+        "{} updated the platform of {}",
         ctx.paint(Tone::Good, "✔"),
         host.label()
     );

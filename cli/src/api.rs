@@ -218,6 +218,14 @@ impl Client {
         self.send(request).await
     }
 
+    /// Set platform fields (or other editable fields) of a host.
+    pub async fn patch_host(&self, host: u64, body: &Value) -> Result<Value> {
+        let request = self
+            .builder(Method::PATCH, &["api", "hosts", &host.to_string()])
+            .json(body);
+        self.send(request).await
+    }
+
     pub async fn checkins(&self) -> Result<Value> {
         self.send(self.builder(Method::GET, &["api", "checkins"]))
             .await

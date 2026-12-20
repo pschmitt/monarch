@@ -142,6 +142,8 @@ pub struct Os {
     pub release: Option<String>,
     pub version: Option<String>,
     pub machine: Option<String>,
+    /// Distribution; only known for agent-less hosts that report it.
+    pub distro: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -188,6 +190,9 @@ pub struct HostSummary {
     pub os: Os,
     pub cpu_count: Option<u32>,
     pub mem_total_kb: Option<u64>,
+    pub swap_total_kb: Option<u64>,
+    pub agentless: bool,
+    pub platform_updated_at: Option<f64>,
     pub hostgroups: Vec<String>,
     pub services: ServiceCounts,
     pub system: SystemStats,
