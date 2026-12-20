@@ -37,7 +37,8 @@ export type ServiceType =
   | "fifo"
   | "program"
   | "net"
-  | "checkin";
+  | "checkin"
+  | "platform";
 
 /** One row of a check-in's ping log (`GET /api/checkins/{id}/pings`). */
 export interface CheckinPing {
@@ -113,7 +114,50 @@ export interface HostSummary {
 // NOTE: API.md declares `HostDetail extends HostSummary` but redefines
 // `services` as Service[]; the detail payload therefore carries the service
 // list instead of the counts (counts are derived client-side).
+/** A service or check-in turned away by a `whitelist` policy. */
+export interface RejectedItem {
+  kind: "service" | "checkin";
+  name: string;
+  since: number;
+}
+
+export interface RulesHost {
+  name: string;
+  policy: "open" | "whitelist" | null;
+  ping_auth: "off" | "basic" | null;
+  expect: string[];
+  platform: string[];
+}
+
+export interface RulesCheckin {
+  host: string;
+  name: string;
+  period: number;
+  grace: number;
+  token_file: boolean;
+  body: string[];
+  platform: string[];
+}
+
+/** `GET /api/rules`: the active rules file. */
+export interface RulesInfo {
+  file: string | null;
+  source: string | null;
+  loaded_at: number | null;
+  error: string | null;
+  error_at: number | null;
+  policy: "open" | "whitelist";
+  ping_auth: "off" | "basic";
+  hosts: RulesHost[];
+  checkins: RulesCheckin[];
+}
+
 export interface HostDetail extends Omit<HostSummary, "services"> {
+  policy: "open" | "whitelist";
+  policy_source: "default" | "global" | "host";
+  ping_auth: "off" | "basic";
+  ping_key_set: boolean;
+  rejected: RejectedItem[];
   controlfile: string | null;
   incarnation: number | null;
   startdelay: number | null;

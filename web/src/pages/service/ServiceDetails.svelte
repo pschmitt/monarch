@@ -188,7 +188,18 @@
       <pre class="num max-h-[420px] min-h-28 overflow-auto bg-[var(--mn-glass)] p-5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg">{d.output || "(no output)"}</pre>
     </section>
   </div>
+{:else if service.type === "platform"}
+  <section class="card space-y-2 p-5">
+    <div class="flex items-center gap-2"><Lock size={14} class="text-fg-3" /><h3 class="card-title">Platform rules</h3></div>
+    <p class="text-[13px] text-fg-2">
+      This check is made by Monarch from the platform rules of the rules file (distro, kernel, ...). It fails while one of them is violated, and
+      recovers when the platform data satisfies them again. The failing rule is in the event message.
+    </p>
+  </section>
 {:else if service.type === "checkin"}
+  {#if d.managed}
+    <p class="mb-3 inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-px text-[11px] font-medium text-fg-3" title="Declared in the rules file: edit it there"><Lock size={11} /> managed by the rules file</p>
+  {/if}
   <div class="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-1">
       <div class="card tone-{d.last_result === 'ok' ? 'ok' : d.last_result === 'fail' ? 'bad' : 'muted'} p-5">

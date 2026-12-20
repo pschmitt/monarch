@@ -56,7 +56,7 @@
 
   const icons: Record<ServiceAction, any> = { start: Play, stop: Square, restart: RotateCw, monitor: Eye, unmonitor: EyeOff, remonitor: RefreshCcw };
   const hostOnline = $derived(fleet.hosts[hostId]?.online ?? svc?.host.online ?? false);
-  const canAct = $derived(!!svc && can("operator") && svc.host.can_act && svc.type !== "checkin");
+  const canAct = $derived(!!svc && can("operator") && svc.host.can_act && svc.type !== "checkin" && svc.type !== "platform");
   const charts = $derived(svc ? chartsFor(svc) : []);
 
   async function act(a: ServiceAction) {

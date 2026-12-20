@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, Bell, Info, KeyRound, LockKeyhole, Palette, Radio, Server, SlidersHorizontal, UserRound, Users } from "@lucide/svelte";
+  import { ArrowLeft, Bell, FileText, Info, KeyRound, LockKeyhole, Palette, Radio, Server, SlidersHorizontal, UserRound, Users } from "@lucide/svelte";
   import { can, session, theme } from "../lib/state.svelte";
   import Hero from "../lib/components/character/Hero.svelte";
   import General from "./settings/General.svelte";
@@ -7,6 +7,7 @@
   import Hosts from "./settings/Hosts.svelte";
   import UsersSection from "./settings/Users.svelte";
   import Notifications from "./settings/Notifications.svelte";
+  import Rules from "./settings/Rules.svelte";
   import About from "./settings/About.svelte";
   import Profile from "./settings/Profile.svelte";
   import Password from "./settings/Password.svelte";
@@ -39,6 +40,7 @@
               { id: "general", label: "General", icon: SlidersHorizontal, desc: "URL, retention, heartbeats" },
               { id: "collector", label: "Collector", icon: Radio, desc: "Agents push to Monarch" },
               { id: "hosts", label: "Hosts", icon: Server, desc: "Action URLs & pull connections" },
+              { id: "rules", label: "Rules", icon: FileText, desc: "Rules file, policy & managed check-ins" },
               { id: "users", label: "Users", icon: Users, desc: "Accounts & roles" },
               { id: "notifications", label: "Notifications", icon: Bell, desc: "Channels & routing" },
             ],
@@ -95,6 +97,7 @@
       {:else if section === "appearance"}<Appearance />
       {:else if section === "collector"}<Collector />
       {:else if section === "hosts"}<Hosts />
+      {:else if section === "rules"}<Rules />
       {:else if section === "users"}<UsersSection />
       {:else if section === "notifications"}<Notifications />
       {:else if section === "about"}<About />
@@ -134,6 +137,7 @@
         {:else if section === "appearance"}<Appearance />
         {:else if section === "collector"}<Collector />
         {:else if section === "hosts"}<Hosts />
+        {:else if section === "rules"}<Rules />
         {:else if section === "users"}<UsersSection />
         {:else if section === "notifications"}<Notifications />
         {:else if section === "about"}<About />

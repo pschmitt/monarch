@@ -133,6 +133,7 @@ export const serviceTypeLabel: Record<ServiceType, string> = {
   program: "Program",
   net: "Network",
   checkin: "Check-in",
+  platform: "Platform",
 };
 
 export const serviceTypeOrder: ServiceType[] = [
@@ -146,6 +147,7 @@ export const serviceTypeOrder: ServiceType[] = [
   "directory",
   "fifo",
   "checkin",
+  "platform",
 ];
 
 export type Tone = "ok" | "warn" | "bad" | "muted" | "info";

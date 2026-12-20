@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { HardDrive, Info, Network } from "@lucide/svelte";
+  import { HardDrive, Info, Network, ShieldCheck } from "@lucide/svelte";
   import type { HostDetail } from "../../lib/types";
   import { ago, datetime, duration, kb, mb, pct, rate, usageTone } from "../../lib/format";
   import { serviceHref } from "../../lib/router.svelte";
@@ -90,6 +90,31 @@
       </dl>
     </section>
     {/if}
+
+    <section class="card p-5">
+      <div class="mb-4 flex items-center gap-2">
+        <ShieldCheck size={15} class="text-fg-3" />
+        <h2 class="card-title">Service policy</h2>
+      </div>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-4">
+        <KV label="Policy">{host.policy}{#if host.policy_source === "host"} <span class="text-fg-3">(host rule)</span>{:else if host.policy_source === "global"} <span class="text-fg-3">(set policy)</span>{:else} <span class="text-fg-3">(default)</span>{/if}</KV>
+        <KV label="Ping basic auth">{host.ping_auth}</KV>
+        <KV label="Ping key">{host.ping_key_set ? "set" : "none"}</KV>
+      </dl>
+      {#if host.policy === "whitelist"}
+        <p class="mt-3 text-[12px] text-fg-3">Only services and check-ins declared in the rules file count on this host.</p>
+      {/if}
+      {#if host.rejected.length}
+        <div class="mt-4">
+          <div class="eyebrow mb-1 text-bad">Turned away ({host.rejected.length})</div>
+          <ul class="space-y-1 text-[13px]">
+            {#each host.rejected as r (r.kind + r.name)}
+              <li class="flex flex-wrap items-baseline gap-2"><span class="num text-fg">{r.name}</span><span class="text-fg-3">{r.kind === "checkin" ? "check-in" : "Monit service"}, since <span title={datetime(r.since)}>{ago(r.since)}</span></span></li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
+    </section>
 
     <!-- filesystems -->
     <section class="card min-w-0 overflow-hidden">

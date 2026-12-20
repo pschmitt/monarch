@@ -51,6 +51,7 @@ const TYPE_ID: Record<ServiceType, number> = {
   program: 7,
   net: 8,
   checkin: 100,
+  platform: 101,
 };
 
 // ------------------------------------------------------------------ fleet
@@ -472,6 +473,11 @@ function buildFleet(): MockHost[] {
     for (const s of services) for (const g of s.groups) (groups[g] ??= []).push(s.name);
     const detail: HostDetail = {
       ...summary,
+      policy: "open",
+      policy_source: "default",
+      ping_auth: "off",
+      ping_key_set: false,
+      rejected: [],
       controlfile: "/etc/monitrc",
       incarnation: Math.floor(t - 3600 * 9.6),
       startdelay: 0,
