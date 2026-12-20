@@ -7,6 +7,15 @@
 let
   cfg = config.services.monarch;
   settingsFormat = pkgs.formats.toml { };
+  # The rules are checked when the system is built; a broken file never gets deployed.
+  rulesChecked =
+    if cfg.rulesFile == null then
+      null
+    else
+      pkgs.runCommand "monarch-rules" { } ''
+        ${lib.getExe cfg.package} check-rules ${cfg.rulesFile}
+        cp ${cfg.rulesFile} $out
+      '';
   configFile = settingsFormat.generate "monarch.toml" (
     lib.filterAttrs (_: v: v != null) (
       cfg.settings
@@ -16,6 +25,10 @@ let
       }
       // {
         ssh_binary = lib.getExe' cfg.sshPackage "ssh";
+      }
+      // lib.optionalAttrs (cfg.rulesFile != null) {
+        # A stable path, so a change of the rules is a reload and not a restart.
+        rules_file = "/etc/monarch/rules";
       }
       // lib.optionalAttrs (cfg.oidc.clientSecretFile != null) {
         oidc = (cfg.settings.oidc or { }) // {
@@ -129,6 +142,66 @@ in
           };
         };
       };
+    };
+
+    rules = lib.mkOption {
+      type = lib.types.listOf lib.types.lines;
+      default = [ ];
+      example = [
+        "set policy open"
+        ''
+          check host gk4
+            policy whitelist
+            expect service "restic backup status"
+        ''
+        ''
+          check checkin "restic backup" on gk4
+            every 2 days grace 1 day
+            with token file "/run/credentials/monarch.service/gk4-restic"
+            if body matches "repo locked" then alert
+        ''
+      ];
+      description = ''
+        Declarative rules in a monitrc-like syntax, see `docs/rules.md`: managed
+        check-ins, expected services, per-host policy (open or whitelist) and
+        platform rules. The entries are joined with newlines into a file that is
+        checked with `monarch check-rules` at build time. A change is applied
+        with a reload (SIGHUP), without restarting the service.
+      '';
+    };
+
+    rulesFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default =
+        if cfg.rules == [ ] then
+          null
+        else
+          pkgs.writeText "monarch.rules" (lib.concatStringsSep "
+" cfg.rules + "
+");
+      defaultText = lib.literalExpression ''
+        a file generated from `rules`, or null when that is empty
+      '';
+      description = ''
+        The rules file itself, instead of `rules`. It must be available when the
+        system is built (it is checked then): use a path in the repository, not
+        a runtime path. Tokens referenced with `with token file` are runtime
+        paths and are read by the service, see `rulesCredentials`.
+      '';
+    };
+
+    rulesCredentials = lib.mkOption {
+      type = lib.types.attrsOf lib.types.path;
+      default = { };
+      example = lib.literalExpression ''
+        { gk4-restic = config.sops.secrets."monarch/checkins/gk4-restic".path; }
+      '';
+      description = ''
+        Secret files the rules refer to, for example the tokens of
+        `with token file`. Each is passed to the service as a systemd credential and
+        appears as `/run/credentials/monarch.service/<name>`; the unit runs as a
+        dynamic user that could not read the originals.
+      '';
     };
 
     initialAdmin = {
@@ -354,6 +427,10 @@ in
       message = "services.monarch.ensureUsers.${toString i}: set exactly one of username or usernameFile";
     }) cfg.ensureUsers;
 
+    environment.etc."monarch/rules" = lib.mkIf (rulesChecked != null) {
+      source = rulesChecked;
+    };
+
     systemd.services.monarch = {
       description = "Monarch – central monitoring for Monit agents";
       documentation = [ "https://github.com/pschmitt/monarch" ];
@@ -362,8 +439,11 @@ in
       wantedBy = [ "multi-user.target" ];
       inherit (cfg) path;
       environment.MONARCH_CONFIG = configFile;
+      # Rules are re-read on SIGHUP; a change of them alone does not restart Monarch.
+      reloadTriggers = lib.optional (rulesChecked != null) rulesChecked;
       serviceConfig = {
         ExecStart = lib.getExe cfg.package;
+        ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
         Restart = "on-failure";
         RestartSec = 5;
         DynamicUser = true;
@@ -389,6 +469,7 @@ in
               i: u: lib.imap0 (j: t: "user-${toString i}-token-${toString j}:${t.file}") u.apiTokens
             ) cfg.ensureUsers
           )
+          ++ lib.mapAttrsToList (name: file: "${name}:${file}") cfg.rulesCredentials
           ++ lib.optional (cfg.ssh.privateKeyFile != null) "ssh-key:${cfg.ssh.privateKeyFile}"
           ++ lib.optional (
             cfg.oidc.clientSecretFile != null

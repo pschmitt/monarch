@@ -126,6 +126,52 @@
         }
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           nixos = pkgs.testers.runNixOSTest (import ./nix/test.nix { inherit self; });
+          # A system with `services.monarch.rules`: evaluates the module and runs
+          # `monarch check-rules` on the generated file.
+          module-rules =
+            let
+              system = nixpkgs.lib.nixosSystem {
+                inherit (pkgs.stdenv.hostPlatform) system;
+                modules = [
+                  self.nixosModules.default
+                  {
+                    services.monarch = {
+                      enable = true;
+                      rules = [
+                        "set policy open"
+                        ''
+                          check host gk4
+                            policy whitelist
+                            expect service "restic backup status"
+                        ''
+                        ''
+                          check checkin "restic backup" on gk4
+                            every 2 days grace 1 day
+                            with token file "/run/credentials/monarch.service/gk4-restic"
+                            if body matches "repo locked" then alert
+                        ''
+                      ];
+                      rulesCredentials.gk4-restic = "/run/secrets/gk4-restic";
+                    };
+                    boot.loader.grub.enable = false;
+                    fileSystems."/" = {
+                      device = "none";
+                      fsType = "tmpfs";
+                    };
+                    system.stateVersion = "25.11";
+                  }
+                ];
+              };
+              unit = system.config.systemd.services.monarch;
+              rules = system.config.environment.etc."monarch/rules".source;
+            in
+            assert unit.serviceConfig.ExecReload != null;
+            assert builtins.elem "gk4-restic:/run/secrets/gk4-restic" unit.serviceConfig.LoadCredential;
+            pkgs.runCommand "monarch-module-rules" { } ''
+              grep -q 'check host gk4' ${rules}
+              grep -q 'with token file' ${rules}
+              touch $out
+            '';
         }
       );
 
