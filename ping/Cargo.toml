@@ -1,0 +1,22 @@
+[package]
+name = "monarch-ping"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Report a job or host to Monarch check-ins: wraps a command, pings its result and sends platform metadata"
+repository = "https://github.com/pschmitt/monarch"
+
+# A standalone crate: not a member of the server's package, with its own lock file.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.5", features = ["derive", "wrap_help"] }
+rustix = { version = "1", features = ["system"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

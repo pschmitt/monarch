@@ -1,0 +1,4 @@
+# no PRETTY_NAME here
+NAME='Alpine Linux'
+ID=alpine
+VERSION=3.20.3

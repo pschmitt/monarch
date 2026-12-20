@@ -30,6 +30,13 @@ jobs:
         run: nix develop -c cargo clippy --manifest-path cli/Cargo.toml --all-targets -- -D warnings
       - name: test (monarchctl)
         run: nix develop -c cargo test --manifest-path cli/Cargo.toml
+      # monarch-ping is a separate crate in ping/ too.
+      - name: rustfmt (monarch-ping)
+        run: nix develop -c cargo fmt --manifest-path ping/Cargo.toml --check
+      - name: clippy (monarch-ping)
+        run: nix develop -c cargo clippy --manifest-path ping/Cargo.toml --all-targets -- -D warnings
+      - name: test (monarch-ping)
+        run: nix develop -c cargo test --manifest-path ping/Cargo.toml
 
   web:
     name: Web UI (svelte-check, build)

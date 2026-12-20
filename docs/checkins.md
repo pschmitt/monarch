@@ -41,6 +41,102 @@ curl -fsS -m 10 --retry 5 -X POST --data-binary @backup.log \
 GET and POST both work. The optional body, at most the last 10 KB, is shown on
 the check-in's service page.
 
+## monarch-ping
+
+`monarch-ping` is a small client in the spirit of runitor. It wraps a command: it pings
+`/start`, runs the command, then pings `/<exit code>` with the last 10 KB of its output.
+It exits with the command's exit code and passes the output through.
+
+```sh
+monarch-ping --url-file /run/secrets/backup-ping -- restic backup /srv
+```
+
+Without a command it sends one ping:
+
+```sh
+monarch-ping --url-file /run/secrets/backup-ping                       # success
+monarch-ping --url-file /run/secrets/backup-ping --fail --body-file x.log
+monarch-ping --url-file /run/secrets/backup-ping --exit-code 2
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--url URL` | The ping URL. It is a secret and shows up in the process list; prefer the next two |
+| `--url-file FILE` | Read the URL from a file, such as a secret's path |
+| `MONARCH_PING_URL` | The URL from the environment (used when neither flag is given) |
+| `--meta`, `MONARCH_PING_META=1` | Also send the host's platform, see below. Off by default |
+| `--no-meta` | Do not send it, even when `MONARCH_PING_META` is set |
+| `--timeout SECS` | Timeout of each request, default 10 |
+| `--retries N` | Retries after a network error or a 5xx answer, default 3 |
+| `--fail`, `--exit-code N`, `--body-file F` | For the form without a command; `-` reads the body from stdin |
+
+A failing ping or metadata upload only prints a warning: it never changes the exit code of
+the wrapped command. The token is not printed in warnings. Used without a command, an
+unreachable server is an error (exit status 2).
+
+Build it with `nix build .#monarch-ping`, a package that holds just this binary
+(`cargo build --release` in `ping/` works too).
+
+## Platform of agent-less hosts
+
+Hosts with a Monit agent get their platform from its reports. For an agent-less host it is
+empty, and entirely optional: check-ins and their status never depend on it. When set, the
+host page shows it, in the same columns as for Monit hosts.
+
+| Field | Holds | Example |
+| --- | --- | --- |
+| `os_name` | Kernel name, `uname -s` | `Linux` |
+| `os_release` | **Kernel release**, `uname -r` | `6.12.1` |
+| `os_version` | Kernel build string, `uname -v` | `#1-NixOS SMP PREEMPT_DYNAMIC ...` |
+| `machine` | Architecture, `uname -m` | `x86_64` |
+| `distro` | Distribution (agent-less hosts only), `PRETTY_NAME` of os-release | `NixOS 25.11 (Xantusia)` |
+| `cpu_count` | Number of CPUs | `8` |
+| `mem_total_kb`, `swap_total_kb` | Memory and swap in KiB, as in `/proc/meminfo` | `16314388` |
+
+Every field is optional. Absent fields stay as they are; `null` or an empty string clears
+one. Text is at most 256 characters without control characters, `cpu_count` is 1 to
+100000, memory and swap are non-negative. Unknown fields are rejected, so typos do not go
+unnoticed.
+
+A host that has a Monit agent is never changed: both ways below answer `409 Conflict`, and
+the agent's data stays.
+
+### From the host
+
+`POST /ping/<token>/meta` with a JSON body. It is not a ping: the check-in's state, last
+ping and deadline do not change, and it does not count as a sign of life. Answers: `200`,
+`400` for an invalid body, `404` for an unknown token, `409` for a host with an agent.
+
+`monarch-ping --meta` does it for you. By hand, on Linux:
+
+```sh
+URL=https://monarch.example.com/ping/<token>
+. /etc/os-release
+jq -n \
+  --arg distro "${PRETTY_NAME:-$NAME $VERSION}" \
+  --arg os_name "$(uname -s)" \
+  --arg os_release "$(uname -r)" \
+  --arg os_version "$(uname -v)" \
+  --arg machine "$(uname -m)" \
+  --argjson cpu_count "$(nproc)" \
+  --argjson mem_total_kb "$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)" \
+  --argjson swap_total_kb "$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)" \
+  '$ARGS.named' |
+  curl -fsS -m 10 --retry 3 -H 'Content-Type: application/json' --data @- "$URL/meta"
+```
+
+### By an admin
+
+Set the same fields once, without any script:
+
+```sh
+monarchctl platform nas --distro "Debian 12 (bookworm)" --kernel 6.1.0-18 --os-name Linux \
+  --machine aarch64 --cpus 4 --mem-kb 4000000
+```
+
+See [monarchctl](cli.md#platform-of-agent-less-hosts) and
+[`PATCH /api/hosts/:id`](API.md#hosts).
+
 ## What you see
 
 Every check-in is a service of type *Check-in* on its host, so host pages, the

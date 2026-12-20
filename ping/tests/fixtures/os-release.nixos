@@ -1,0 +1,8 @@
+NAME=NixOS
+ID=nixos
+VERSION="25.11 (Xantusia)"
+VERSION_CODENAME=xantusia
+VERSION_ID="25.11"
+BUILD_ID="25.11.20251201.abcdef0"
+PRETTY_NAME="NixOS 25.11 (Xantusia)"
+HOME_URL="https://nixos.org/"

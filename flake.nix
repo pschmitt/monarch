@@ -34,6 +34,7 @@
         packages.aarch64-linux = [
           "monarch"
           "monarchctl"
+          "monarch-ping"
         ];
       };
 
@@ -57,6 +58,7 @@
         in
         {
           monarchctl = pkgs.callPackage ./nix/cli.nix { inherit craneLib; };
+          monarch-ping = pkgs.callPackage ./nix/ping.nix { inherit craneLib; };
           inherit monarch web;
           default = monarch;
         }
@@ -67,6 +69,9 @@
             inherit web;
           };
           monarchctl-static = pkgs.pkgsStatic.callPackage ./nix/cli.nix {
+            craneLib = crane.mkLib pkgs.pkgsStatic;
+          };
+          monarch-ping-static = pkgs.pkgsStatic.callPackage ./nix/ping.nix {
             craneLib = crane.mkLib pkgs.pkgsStatic;
           };
           image = pkgs.dockerTools.buildLayeredImage {
@@ -98,6 +103,9 @@
         monarchctl = final.callPackage ./nix/cli.nix {
           craneLib = crane.mkLib final;
         };
+        monarch-ping = final.callPackage ./nix/ping.nix {
+          craneLib = crane.mkLib final;
+        };
       };
 
       nixosModules.default = {
@@ -114,7 +122,7 @@
       checks = forAllSystems (
         pkgs:
         {
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) monarch monarchctl;
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) monarch monarchctl monarch-ping;
         }
         // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           nixos = pkgs.testers.runNixOSTest (import ./nix/test.nix { inherit self; });
