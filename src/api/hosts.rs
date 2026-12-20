@@ -343,6 +343,9 @@ async fn host_detail(state: &SharedState, h: &HostRow) -> ApiResult<Value> {
     if let (Some(obj), Value::Object(extra)) = (v.as_object_mut(), extra) {
         obj.extend(extra);
     }
+    if let Some(obj) = v.as_object_mut() {
+        obj.extend(crate::policy::host_policy_json(state, h.id, &h.hostname).await?);
+    }
     Ok(v)
 }
 
@@ -524,18 +527,18 @@ async fn run_action(
         return Err(ApiError::bad_request("no services given"));
     }
     let checkins: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM services WHERE host_id = ? AND type = ?
+        "SELECT COUNT(*) FROM services WHERE host_id = ? AND type >= ?
          AND name IN (SELECT value FROM json_each(?))",
     )
     .bind(h.id)
-    .bind(model::SERVICE_TYPE_CHECKIN)
+    .bind(model::SERVICE_TYPE_SYNTHETIC)
     .bind(json!(services).to_string())
     .fetch_one(&state.db)
     .await?;
     if checkins > 0 {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
-            "Check-ins are not Monit services and cannot be controlled",
+            "Check-ins and platform checks are not Monit services and cannot be controlled",
         ));
     }
     let Some(target) =

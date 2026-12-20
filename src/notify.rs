@@ -87,9 +87,10 @@ fn matches(re: &Option<String>, value: &str) -> bool {
 
 impl Filter {
     fn accepts(&self, e: &EventRow) -> bool {
-        // Check-ins are not heartbeats: their own event kind ("checkin") filters them.
+        // Check-ins and rule findings are not heartbeats: their own event kinds filter them.
         if e.source == "monarch"
-            && e.event_type & crate::monit::model::EVENT_CHECKIN == 0
+            && e.event_type & (crate::monit::model::EVENT_CHECKIN | crate::monit::model::EVENT_RULE)
+                == 0
             && !self.include_heartbeat
         {
             return false;

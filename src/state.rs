@@ -13,6 +13,18 @@ use crate::config::{Config, Settings};
 
 pub type SharedState = Arc<AppState>;
 
+/// The rules in force, with where they came from and how the last reload went.
+#[derive(Debug, Default)]
+pub struct ActiveRules {
+    pub rules: crate::rules::Rules,
+    /// The file's text as last applied successfully.
+    pub source: String,
+    pub loaded_at: Option<i64>,
+    /// Why the last reload failed; the previous rules stay in force.
+    pub error: Option<String>,
+    pub error_at: Option<i64>,
+}
+
 pub struct AppState {
     pub db: SqlitePool,
     pub config: Config,
@@ -33,6 +45,8 @@ pub struct AppState {
     pub pending: Mutex<HashMap<i64, Vec<crate::views::EventRow>>>,
     /// Gravatar email hash -> (fetched at, picture as (mime, bytes); None: has none).
     pub gravatars: Mutex<HashMap<String, GravatarEntry>>,
+    /// The rules file in force (empty without one).
+    pub rules: std::sync::RwLock<Arc<ActiveRules>>,
 }
 
 pub type GravatarEntry = (Instant, Option<(&'static str, axum::body::Bytes)>);
@@ -56,7 +70,17 @@ impl AppState {
             ingest_lock: tokio::sync::Mutex::new(()),
             pending: Mutex::new(HashMap::new()),
             gravatars: Mutex::new(HashMap::new()),
+            rules: std::sync::RwLock::new(Arc::new(ActiveRules::default())),
         }))
+    }
+
+    /// The rules in force.
+    pub fn active_rules(&self) -> Arc<ActiveRules> {
+        self.rules.read().unwrap().clone()
+    }
+
+    pub fn set_rules(&self, rules: ActiveRules) {
+        *self.rules.write().unwrap() = Arc::new(rules);
     }
 
     pub fn publish(&self, msg: Value) {

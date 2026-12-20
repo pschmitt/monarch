@@ -14,7 +14,15 @@ Examples:
 
 The ping URL is a secret. Prefer --url-file or MONARCH_PING_URL over --url,
 which shows up in the process list. Order of precedence: --url, --url-file,
-MONARCH_PING_URL.";
+MONARCH_PING_URL.
+
+When the server requires HTTP basic auth for pings, give --user and --password-file
+(or MONARCH_PING_USER and MONARCH_PING_PASSWORD_FILE), or put the credentials in the URL:
+https://user:password@host/ping/TOKEN. The password is never printed.
+
+With a host's ping key the URL is https://HOST/ping/k/KEY/JOB: the check-in JOB is created
+on its first ping, unless the host's policy is `whitelist` and JOB is not declared; the
+server's reason is then printed as a warning.";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -31,6 +39,14 @@ pub struct Args {
     /// Read the ping URL from this file (keeps the token off the command line)
     #[arg(long, value_name = "FILE")]
     pub url_file: Option<PathBuf>,
+
+    /// User for HTTP basic auth, when the server requires it (or MONARCH_PING_USER)
+    #[arg(long, value_name = "NAME")]
+    pub user: Option<String>,
+
+    /// Read the basic auth password from this file (or MONARCH_PING_PASSWORD_FILE)
+    #[arg(long, value_name = "FILE")]
+    pub password_file: Option<PathBuf>,
 
     /// Also send the host's platform to /meta (or set MONARCH_PING_META=1)
     #[arg(long)]
@@ -72,6 +88,38 @@ impl Args {
         !self.no_meta && (self.meta || env)
     }
 
+    /// Basic auth credentials: the flags or their environment variables win over the
+    /// URL's `user:password@`. The URL comes back without userinfo. The password file's
+    /// content is never shown in an error.
+    pub fn resolve_credentials(
+        &self,
+        url: &str,
+        env_user: Option<String>,
+        env_password_file: Option<String>,
+    ) -> Result<(String, Option<crate::client::Credentials>)> {
+        let (clean, from_url) = crate::client::split_userinfo(url);
+        let user = self.user.clone().or(env_user).filter(|u| !u.is_empty());
+        let file = self.password_file.clone().or(env_password_file
+            .filter(|f| !f.is_empty())
+            .map(PathBuf::from));
+        let creds = match (user, file) {
+            (Some(user), Some(file)) => {
+                let raw = std::fs::read_to_string(&file)
+                    .with_context(|| format!("cannot read {}", file.display()))?;
+                Some(crate::client::Credentials {
+                    user,
+                    password: raw.trim_end_matches(['\n', '\r']).to_owned(),
+                })
+            }
+            (Some(_), None) => {
+                bail!("--user needs --password-file (or MONARCH_PING_PASSWORD_FILE)")
+            }
+            (None, Some(_)) => bail!("--password-file needs --user (or MONARCH_PING_USER)"),
+            (None, None) => from_url,
+        };
+        Ok((clean, creds))
+    }
+
     /// The ping URL from the flag, the file or the environment, without a trailing `/`.
     pub fn resolve_url(&self, env: Option<String>) -> Result<String> {
         let url = if let Some(url) = &self.url {
@@ -108,7 +156,15 @@ mod tests {
 
     #[test]
     fn wraps_a_command_after_the_separator() {
-        let a = parse(&["--url", "http://m/ping/t", "--", "backup.sh", "--full", "-x"]).unwrap();
+        let a = parse(&[
+            "--url",
+            "http://m/ping/t",
+            "--",
+            "backup.sh",
+            "--full",
+            "-x",
+        ])
+        .unwrap();
         assert_eq!(a.command, ["backup.sh", "--full", "-x"]);
         assert!(!a.send_meta(None));
         assert_eq!(a.timeout, 10);
@@ -134,7 +190,10 @@ mod tests {
         let env = Some("http://env/ping/e".to_owned());
         let a = parse(&["--url", "https://flag/ping/f/"]).unwrap();
         assert_eq!(a.resolve_url(env.clone()).unwrap(), "https://flag/ping/f");
-        assert_eq!(parse(&[]).unwrap().resolve_url(env).unwrap(), "http://env/ping/e");
+        assert_eq!(
+            parse(&[]).unwrap().resolve_url(env).unwrap(),
+            "http://env/ping/e"
+        );
         assert!(parse(&[]).unwrap().resolve_url(None).is_err());
         assert!(
             parse(&["--url", "ftp://x"])
@@ -142,6 +201,53 @@ mod tests {
                 .resolve_url(None)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn credentials_from_flags_env_or_the_url() {
+        let dir = std::env::temp_dir().join(format!("monarch-ping-pw-{}", std::process::id()));
+        std::fs::write(&dir, "s3cret-pass\n").unwrap();
+        let a = parse(&["--user", "pinger", "--password-file", dir.to_str().unwrap()]).unwrap();
+        let (url, c) = a
+            .resolve_credentials("https://other:x@m.example/ping/t", None, None)
+            .unwrap();
+        // Flags win over the URL, which loses its userinfo either way.
+        assert_eq!(url, "https://m.example/ping/t");
+        let c = c.unwrap();
+        assert_eq!(
+            (c.user.as_str(), c.password.as_str()),
+            ("pinger", "s3cret-pass")
+        );
+        let a = parse(&[]).unwrap();
+        let (_, c) = a
+            .resolve_credentials(
+                "http://m.example/ping/t",
+                Some("envuser".into()),
+                Some(dir.to_str().unwrap().into()),
+            )
+            .unwrap();
+        assert_eq!(c.unwrap().user, "envuser");
+        let (_, c) = a
+            .resolve_credentials("https://u:p%21@m.example/ping/t", None, None)
+            .unwrap();
+        assert_eq!(c.unwrap().password, "p!");
+        assert!(
+            a.resolve_credentials("http://m/ping/t", None, None)
+                .unwrap()
+                .1
+                .is_none()
+        );
+        // Half a pair is an error, and the message holds no password.
+        assert!(
+            a.resolve_credentials("http://m/ping/t", Some("u".into()), None)
+                .is_err()
+        );
+        let b = parse(&["--password-file", "/nonexistent/pw"]).unwrap();
+        assert!(
+            b.resolve_credentials("http://m/ping/t", None, None)
+                .is_err()
+        );
+        std::fs::remove_file(&dir).unwrap();
     }
 
     #[test]

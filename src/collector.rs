@@ -23,7 +23,7 @@ use crate::{
     auth,
     config::HostDeduplication,
     monit::{model, xml},
-    notify,
+    notify, policy,
     state::{SharedState, now},
     views,
 };
@@ -70,7 +70,19 @@ pub async fn collector(
         tracing::warn!(%peer, %remote, hostname = ?doc.server.localhostname, "collector: sender rejected by allowlist or denylist");
         return (StatusCode::FORBIDDEN, "sender not allowed").into_response();
     }
-    match ingest(&state, doc, &remote, None).await {
+    match ingest_report(&state, doc, &remote, None).await {
+        // Monit must see success or it retries and queues the events. The rejected
+        // services are named in the body and a header, and raise an event.
+        Ok((_, rejected)) if !rejected.is_empty() => (
+            StatusCode::OK,
+            [("x-monarch-rejected", rejected.join(", "))],
+            format!(
+                "accepted, but the policy of this host (whitelist) does not allow these services, \
+                 which were not stored: {}\n",
+                rejected.join(", ")
+            ),
+        )
+            .into_response(),
         Ok(_) => StatusCode::OK.into_response(),
         Err(e) => {
             tracing::error!(%peer, "collector: ingest failed: {e:#}");
@@ -402,7 +414,7 @@ async fn authorize(state: &SharedState, headers: &HeaderMap) -> Result<bool> {
     Ok(state.config.collector_allow_anonymous)
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -505,6 +517,16 @@ pub async fn ingest(
     remote: &str,
     target: Option<i64>,
 ) -> Result<i64> {
+    Ok(ingest_report(state, doc, remote, target).await?.0)
+}
+
+/// [`ingest`], also returning the services the host's whitelist policy turned away.
+pub async fn ingest_report(
+    state: &SharedState,
+    doc: xml::Monit,
+    remote: &str,
+    target: Option<i64>,
+) -> Result<(i64, Vec<String>)> {
     let _guard = state.ingest_lock.lock().await;
     // Series ids cached during a transaction that never commits (error, or the
     // request future being dropped) would point at rows that do not exist.
@@ -532,7 +554,7 @@ async fn ingest_locked(
     doc: xml::Monit,
     remote: &str,
     target: Option<i64>,
-) -> Result<i64> {
+) -> Result<(i64, Vec<String>)> {
     let srv = &doc.server;
     let monit_id = doc
         .id
@@ -607,6 +629,25 @@ async fn ingest_locked(
             .bind(&monit_id)
             .fetch_optional(&mut *tx)
             .await?;
+
+    // A Monit agent showing up for a host that so far had only check-ins (or was named
+    // in the rules file) becomes that host instead of a second one of the same name.
+    if prev.is_none()
+        && let Some(agentless_id) = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM hosts WHERE agentless = 1 AND lower(trim(hostname)) = lower(trim(?))
+             ORDER BY id LIMIT 1",
+        )
+        .bind(&hostname)
+        .fetch_optional(&mut *tx)
+        .await?
+    {
+        sqlx::query("UPDATE hosts SET monit_id = ?, agentless = 0 WHERE id = ?")
+            .bind(&monit_id)
+            .bind(agentless_id)
+            .execute(&mut *tx)
+            .await?;
+        prev = Some((agentless_id, 1));
+    }
 
     let mut replacement_of = None;
     if target.is_none() && deduplication != HostDeduplication::Off {
@@ -771,9 +812,17 @@ async fn ingest_locked(
         .as_ref()
         .map(|s| s.services.as_slice())
         .unwrap_or_default();
+    // Policy `whitelist`: services the rules do not declare are not stored.
+    let rules = state.active_rules();
+    let reported: Vec<(String, i64)> = services.iter().map(|s| (s.name(), s.type_id())).collect();
+    let rejected = policy::rejected_services(
+        &rules.rules,
+        &hostname,
+        reported.iter().map(|(n, t)| (n.as_str(), *t)),
+    );
     for s in services {
         let name = s.name();
-        if name.is_empty() {
+        if name.is_empty() || rejected.contains(&name) {
             continue;
         }
         let status = xml::int(&s.status).unwrap_or(0);
@@ -851,12 +900,13 @@ async fn ingest_locked(
 
     // Services that are no longer part of the monit configuration.
     if !services.is_empty() {
-        // Check-ins are not part of Monit's report; they live and die with their record.
+        // Check-ins and platform checks are not part of Monit's report; they live and
+        // die with their record.
         let removed =
-            sqlx::query("DELETE FROM services WHERE host_id = ? AND last_seen < ? AND type != ?")
+            sqlx::query("DELETE FROM services WHERE host_id = ? AND last_seen < ? AND type < ?")
                 .bind(host_id)
                 .bind(ts)
-                .bind(model::SERVICE_TYPE_CHECKIN)
+                .bind(model::SERVICE_TYPE_SYNTHETIC)
                 .execute(&mut *tx)
                 .await?
                 .rows_affected();
@@ -889,6 +939,8 @@ async fn ingest_locked(
             .min(ts as f64 + 60.0);
         let service = ev.service.clone().filter(|s| !s.is_empty());
         let event_type = xml::int(&ev.id).unwrap_or(0);
+        // Events of a service the whitelist turns away are dropped with the service.
+        let allowed = service.as_ref().is_none_or(|s| !rejected.contains(s));
         let ev_state = xml::int(&ev.state).unwrap_or(0);
         let dupe: Option<(i64,)> = sqlx::query_as(
             "SELECT id FROM events WHERE host_id = ? AND service IS ? AND event_type = ? AND state = ?
@@ -901,7 +953,7 @@ async fn ingest_locked(
         .bind(created)
         .fetch_optional(&mut *tx)
         .await?;
-        if dupe.is_none() {
+        if dupe.is_none() && allowed {
             let id = sqlx::query(
                 "INSERT INTO events (host_id, service, service_type, event_type, state, action, message, created_at, source)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'monit')",
@@ -939,6 +991,25 @@ async fn ingest_locked(
         new_events.push(id);
     }
 
+    // Findings of the rules file: services turned away, expected ones missing, platform.
+    new_events.extend(
+        policy::reconcile_rejected(
+            &mut tx,
+            host_id,
+            &hostname,
+            policy::KIND_UNEXPECTED,
+            &rejected,
+            ts,
+        )
+        .await?,
+    );
+    let names: Vec<String> = reported.iter().map(|(n, _)| n.clone()).collect();
+    new_events.extend(
+        policy::evaluate_expected(&mut tx, &rules.rules, host_id, &hostname, &names, ts).await?,
+    );
+    new_events
+        .extend(policy::evaluate_platform(&mut tx, &rules.rules, host_id, &hostname, ts).await?);
+
     tx.commit().await?;
 
     if let Some(summary) = views::host_summary_by_id(&state.db, host_id).await? {
@@ -948,7 +1019,7 @@ async fn ingest_locked(
     if prev.is_none() {
         tracing::info!(host = %hostname, %remote, "new host registered");
     }
-    Ok(host_id)
+    Ok((host_id, rejected))
 }
 
 fn status_is_measurable(state: &str) -> bool {

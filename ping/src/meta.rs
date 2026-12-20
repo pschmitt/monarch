@@ -100,7 +100,8 @@ fn read(path: &str) -> Option<String> {
 
 pub fn collect() -> Meta {
     let uname = rustix::system::uname();
-    let text = |s: &std::ffi::CStr| Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty());
+    let text =
+        |s: &std::ffi::CStr| Some(s.to_string_lossy().into_owned()).filter(|s| !s.is_empty());
     let (mem, swap) = read("/proc/meminfo")
         .map(|t| parse_meminfo(&t))
         .unwrap_or_default();
@@ -143,7 +144,10 @@ mod tests {
 
     #[test]
     fn falls_back_to_name_and_version() {
-        assert_eq!(parse_distro(NO_PRETTY).as_deref(), Some("Alpine Linux 3.20.3"));
+        assert_eq!(
+            parse_distro(NO_PRETTY).as_deref(),
+            Some("Alpine Linux 3.20.3")
+        );
         assert_eq!(parse_distro("NAME=Foo\n").as_deref(), Some("Foo"));
         assert_eq!(parse_distro("ID=foo\n"), None);
         assert_eq!(parse_distro(""), None);

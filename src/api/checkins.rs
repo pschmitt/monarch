@@ -13,7 +13,6 @@ use super::{ApiError, ApiResult};
 use crate::{
     auth::{Role, User},
     checkins::{self, CheckinFull},
-    monit::model,
     state::{SharedState, now},
 };
 
@@ -73,7 +72,7 @@ fn check_grace(grace: i64) -> ApiResult<i64> {
 
 /// The address pingers use: the public URL, or, while that is still the
 /// default for local use, the host and protocol of this request.
-async fn base_url(state: &SharedState, headers: &HeaderMap) -> String {
+pub(super) async fn base_url(state: &SharedState, headers: &HeaderMap) -> String {
     let configured = state
         .settings
         .read()
@@ -104,6 +103,17 @@ async fn base_url(state: &SharedState, headers: &HeaderMap) -> String {
         ),
         None => configured,
     }
+}
+
+/// Check-ins declared in the rules file are changed there only.
+fn refuse_managed(c: &checkins::CheckinRow) -> ApiResult<()> {
+    if c.managed != 0 {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "this check-in is declared in the rules file; change it there",
+        ));
+    }
+    Ok(())
 }
 
 async fn load(state: &SharedState, id: i64) -> ApiResult<CheckinFull> {
@@ -208,6 +218,7 @@ pub async fn update(
     user.require(Role::Admin)?;
     let _guard = state.ingest_lock.lock().await;
     let mut c = load(&state, id).await?.c;
+    refuse_managed(&c)?;
     if let Some(p) = &b.period {
         c.period = check_period(p.secs("period")?)?;
     }
@@ -252,21 +263,10 @@ pub async fn remove(
     user.require(Role::Admin)?;
     let _guard = state.ingest_lock.lock().await;
     let c = load(&state, id).await?.c;
-    sqlx::query("DELETE FROM checkins WHERE id = ?")
-        .bind(id)
-        .execute(&state.db)
-        .await?;
-    sqlx::query("DELETE FROM services WHERE host_id = ? AND name = ? AND type = ?")
-        .bind(c.host_id)
-        .bind(&c.name)
-        .bind(model::SERVICE_TYPE_CHECKIN)
-        .execute(&state.db)
-        .await?;
-    sqlx::query("DELETE FROM check_alerts WHERE host_id = ? AND service = ?")
-        .bind(c.host_id)
-        .bind(&c.name)
-        .execute(&state.db)
-        .await?;
+    refuse_managed(&c)?;
+    let mut conn = state.db.acquire().await?;
+    checkins::delete_checkin_rows(&mut conn, &c).await?;
+    drop(conn);
     cleanup_host(&state, c.host_id).await?;
     tracing::info!(check = %c.name, by = %user.username, "check-in deleted");
     Ok(StatusCode::NO_CONTENT)
@@ -280,7 +280,13 @@ pub async fn rotate(
 ) -> ApiResult<Json<Value>> {
     user.require(Role::Admin)?;
     let _guard = state.ingest_lock.lock().await;
-    load(&state, id).await?;
+    let c = load(&state, id).await?.c;
+    if c.managed != 0 && c.token_from_file != 0 {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "the token of this check-in comes from a file in the rules; change the file and reload",
+        ));
+    }
     let token = checkins::generate_token();
     sqlx::query("UPDATE checkins SET token_hash = ? WHERE id = ?")
         .bind(checkins::token_hash(&token))

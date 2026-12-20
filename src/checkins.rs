@@ -232,7 +232,7 @@ pub async fn log_ping(
 }
 
 /// Write the service row mirroring a check-in. Keeps `state_since` while the state is unchanged.
-async fn upsert_service(
+pub(crate) async fn upsert_service(
     conn: &mut SqliteConnection,
     c: &CheckinRow,
     state: &str,
@@ -297,13 +297,18 @@ pub async fn create_service(db: &SqlitePool, c: &CheckinRow) -> Result<()> {
 /// Refresh the service row after period or grace changed, keeping its state.
 pub async fn refresh_service(db: &SqlitePool, c: &CheckinRow) -> Result<()> {
     let mut conn = db.acquire().await?;
+    sync_service(&mut conn, c).await
+}
+
+/// Write the service row of a check-in, keeping its state (`init` for a new one).
+pub(crate) async fn sync_service(conn: &mut SqliteConnection, c: &CheckinRow) -> Result<()> {
     let state: Option<String> =
         sqlx::query_scalar("SELECT state FROM services WHERE host_id = ? AND name = ?")
             .bind(c.host_id)
             .bind(&c.name)
             .fetch_optional(&mut *conn)
             .await?;
-    upsert_service(&mut conn, c, state.as_deref().unwrap_or("init"), now()).await
+    upsert_service(conn, c, state.as_deref().unwrap_or("init"), now()).await
 }
 
 async fn insert_event(
@@ -327,6 +332,43 @@ async fn insert_event(
     .execute(&mut *conn)
     .await?
     .last_insert_rowid())
+}
+
+/// Delete a check-in with its service and per-check alert settings.
+pub(crate) async fn delete_checkin_rows(conn: &mut SqliteConnection, c: &CheckinRow) -> Result<()> {
+    sqlx::query("DELETE FROM checkins WHERE id = ?")
+        .bind(c.id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("DELETE FROM services WHERE host_id = ? AND name = ? AND type = ?")
+        .bind(c.host_id)
+        .bind(&c.name)
+        .bind(model::SERVICE_TYPE_CHECKIN)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("DELETE FROM check_alerts WHERE host_id = ? AND service = ?")
+        .bind(c.host_id)
+        .bind(&c.name)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Delete an agent-less host that has no check-ins left. Returns whether it did.
+pub(crate) async fn delete_empty_agentless_host(
+    conn: &mut SqliteConnection,
+    host_id: i64,
+) -> Result<bool> {
+    Ok(sqlx::query(
+        "DELETE FROM hosts WHERE id = ? AND agentless = 1
+         AND NOT EXISTS (SELECT 1 FROM checkins WHERE host_id = ?)",
+    )
+    .bind(host_id)
+    .bind(host_id)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected()
+        > 0)
 }
 
 pub async fn publish_host(state: &SharedState, host_id: i64) -> Result<()> {
@@ -366,16 +408,36 @@ pub async fn ping_checkin(state: &SharedState, mut c: CheckinRow, rec: Received<
     .unwrap_or_else(|| "init".to_owned());
 
     let text = (!rec.body.is_empty()).then(|| tail_text(rec.body));
+    // `if body matches ... then alert`: a success whose body matches counts as a failure.
+    let mut body_rule: Option<String> = None;
+    if kind == Kind::Success {
+        let hostname: Option<String> =
+            sqlx::query_scalar("SELECT hostname FROM hosts WHERE id = ?")
+                .bind(c.host_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let active = state.active_rules();
+        body_rule = hostname
+            .and_then(|h| active.rules.checkin(&h, &c.name).cloned())
+            .and_then(|r| {
+                let body = text.as_deref().unwrap_or_default();
+                r.body
+                    .into_iter()
+                    .find(|b| b.regex.is_match(body))
+                    .map(|b| b.text)
+            });
+    }
+    let failed = kind == Kind::Fail || body_rule.is_some();
     let new_state = match kind {
-        Kind::Success => "ok",
-        Kind::Fail => "failed",
+        Kind::Success | Kind::Fail if failed => "failed",
+        Kind::Success | Kind::Fail => "ok",
         Kind::Start | Kind::Log => prev.as_str(),
     }
     .to_owned();
     match kind {
         Kind::Success | Kind::Fail => {
             c.last_ping = Some(ts);
-            c.last_result = Some(if kind == Kind::Success { "ok" } else { "fail" }.to_owned());
+            c.last_result = Some(if failed { "fail" } else { "ok" }.to_owned());
             c.last_body = text;
         }
         Kind::Start => {
@@ -414,9 +476,11 @@ pub async fn ping_checkin(state: &SharedState, mut c: CheckinRow, rec: Received<
 
     let mut events = Vec::new();
     if new_state == "failed" && prev != "failed" {
-        events.push(
-            insert_event(&mut tx, &c, 1, format!("{} reported a failure", c.name), ts).await?,
-        );
+        let message = match &body_rule {
+            Some(rule) => format!("{} reported success, but its {rule}", c.name),
+            None => format!("{} reported a failure", c.name),
+        };
+        events.push(insert_event(&mut tx, &c, 1, message, ts).await?);
     } else if new_state == "ok" && prev == "failed" {
         events
             .push(insert_event(&mut tx, &c, 0, format!("{} checked in again", c.name), ts).await?);
@@ -465,9 +529,107 @@ pub async fn check_overdue(state: &SharedState) -> Result<()> {
     Ok(())
 }
 
+const PING_REALM: &str = "Basic realm=\"monarch ping\"";
+
+fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(axum::http::header::WWW_AUTHENTICATE, PING_REALM)],
+        "authentication required\n",
+    )
+        .into_response()
+}
+
+/// Whether the request carries basic credentials of a `collector` or `admin` user.
+async fn ping_credentials_ok(state: &SharedState, headers: &HeaderMap) -> Result<bool> {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    let Some(creds) = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            v.strip_prefix("Basic ")
+                .or_else(|| v.strip_prefix("basic "))
+        })
+        .and_then(|v| {
+            base64::engine::general_purpose::STANDARD
+                .decode(v.trim())
+                .ok()
+        })
+        .and_then(|v| String::from_utf8(v).ok())
+    else {
+        return Ok(false);
+    };
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(b"ping\0");
+    hasher.update(creds.as_bytes());
+    let key: [u8; 32] = hasher.finalize().into();
+    {
+        let mut cache = state.collector_auth.lock().unwrap();
+        cache.retain(|_, t| t.elapsed() < std::time::Duration::from_secs(600));
+        if cache.contains_key(&key) {
+            return Ok(true);
+        }
+    }
+    let (user, pass) = creds.split_once(':').unwrap_or((&creds, ""));
+    let user = collector::percent_decode(user);
+    let pass = collector::percent_decode(pass);
+    match auth::check_credentials(&state.db, &user, &pass).await? {
+        Some(u) if matches!(u.role.as_str(), "collector" | "admin") => {
+            state
+                .collector_auth
+                .lock()
+                .unwrap()
+                .insert(key, std::time::Instant::now());
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Basic auth for `/ping/...`, when on for the host (the rules' `ping auth`) or
+/// globally (`ping_auth`). `hostname` is `None` when the URL names no known host: the
+/// global setting decides, so an unauthenticated client cannot probe for tokens.
+/// Returns the answer to send when the request must not go on.
+pub(crate) async fn ping_gate(
+    state: &SharedState,
+    headers: &HeaderMap,
+    hostname: Option<&str>,
+) -> Option<Response> {
+    let mode = hostname
+        .and_then(|h| state.active_rules().rules.ping_auth_of(h))
+        .unwrap_or(state.config.ping_auth);
+    if mode == crate::config::PingAuth::Off {
+        return None;
+    }
+    match ping_credentials_ok(state, headers).await {
+        Ok(true) => None,
+        Ok(false) => Some(unauthorized()),
+        Err(e) => Some(internal(e)),
+    }
+}
+
+/// The host a ping token belongs to.
+async fn host_of_token(state: &SharedState, token: &str) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT h.hostname FROM checkins c JOIN hosts h ON h.id = c.host_id WHERE c.token_hash = ?",
+    )
+    .bind(token_hash(token))
+    .fetch_optional(&state.db)
+    .await?)
+}
+
 /// The address of the client: the first `X-Forwarded-For` entry, else the peer.
 fn remote_of(headers: &HeaderMap, peer: SocketAddr) -> String {
     collector::client_ip(headers).unwrap_or_else(|| peer.ip().to_string())
+}
+
+/// The authentication gate of a token route; `Some` is the answer to send instead.
+async fn gate_token(state: &SharedState, headers: &HeaderMap, token: &str) -> Option<Response> {
+    match host_of_token(state, token).await {
+        Ok(host) => ping_gate(state, headers, host.as_deref()).await,
+        Err(e) => Some(internal(e)),
+    }
 }
 
 /// `GET|POST /ping/{token}`
@@ -484,6 +646,9 @@ pub async fn ping_success(
         remote: Some(&remote),
         ..Received::new(Kind::Success, &body)
     };
+    if let Some(r) = gate_token(&state.0, &headers, &token).await {
+        return r;
+    }
     handle(state.0, &token, rec).await
 }
 
@@ -496,6 +661,9 @@ pub async fn ping_kind(
     body: Bytes,
 ) -> Response {
     let remote = remote_of(&headers, peer);
+    if let Some(r) = gate_token(&state.0, &headers, &token).await {
+        return r;
+    }
     match Kind::parse_code(&kind) {
         Some((k, code)) => {
             let rec = Received {
@@ -626,7 +794,9 @@ pub async fn set_platform(
     if changed == 0 {
         return Ok(false);
     }
+    let events = crate::policy::evaluate_platform_locked(state, host_id).await?;
     publish_host(state, host_id).await?;
+    collector::publish_events(state, &events).await?;
     Ok(true)
 }
 
@@ -640,6 +810,9 @@ pub async fn ping_meta(
     body: Bytes,
 ) -> Response {
     let remote = remote_of(&headers, peer);
+    if let Some(r) = gate_token(&state, &headers, &token).await {
+        return r;
+    }
     meta_for_token(&state, &token, &body, Some(&remote)).await
 }
 
@@ -664,7 +837,7 @@ async fn meta_for_token(
     meta_for_checkin(state, checkin_id, host_id, body, remote).await
 }
 
-async fn meta_for_checkin(
+pub(crate) async fn meta_for_checkin(
     state: &SharedState,
     checkin_id: i64,
     host_id: i64,
@@ -714,12 +887,12 @@ async fn meta_for_checkin(
     }
 }
 
-fn internal(e: anyhow::Error) -> Response {
+pub(crate) fn internal(e: anyhow::Error) -> Response {
     tracing::error!("check-in request failed: {e:#}");
     (StatusCode::INTERNAL_SERVER_ERROR, "internal error\n").into_response()
 }
 
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found\n").into_response()
 }
 
@@ -733,11 +906,17 @@ async fn handle(state: SharedState, token: &str, rec: Received<'_>) -> Response 
 
 /// Find a host by hostname, or create an agent-less one.
 pub async fn ensure_host(db: &SqlitePool, hostname: &str) -> Result<i64> {
+    let mut conn = db.acquire().await?;
+    ensure_host_conn(&mut conn, hostname).await
+}
+
+/// [`ensure_host`] on an open connection or transaction.
+pub async fn ensure_host_conn(db: &mut SqliteConnection, hostname: &str) -> Result<i64> {
     let existing: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM hosts WHERE lower(trim(hostname)) = lower(trim(?)) ORDER BY agentless, id LIMIT 1",
     )
     .bind(hostname)
-    .fetch_optional(db)
+    .fetch_optional(&mut *db)
     .await?;
     if let Some(id) = existing {
         return Ok(id);
@@ -751,7 +930,7 @@ pub async fn ensure_host(db: &SqlitePool, hostname: &str) -> Result<i64> {
     .bind(hostname)
     .bind(ts)
     .bind(ts)
-    .execute(db)
+    .execute(&mut *db)
     .await?
     .last_insert_rowid())
 }
@@ -1269,5 +1448,243 @@ mod tests {
             host_row(&s, host_id).await.os_name.as_deref(),
             Some("Linux")
         );
+    }
+
+    fn basic(user: &str, pass: &str) -> HeaderMap {
+        use base64::Engine as _;
+        let mut h = HeaderMap::new();
+        let v = base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}"));
+        h.insert(
+            axum::http::header::AUTHORIZATION,
+            format!("Basic {v}").parse().unwrap(),
+        );
+        h
+    }
+
+    async fn get(state: &SharedState, headers: HeaderMap, token: &str) -> Response {
+        ping_success(
+            State(state.clone()),
+            ConnectInfo("192.0.2.1:1".parse().unwrap()),
+            headers,
+            Path(token.to_owned()),
+            Bytes::new(),
+        )
+        .await
+    }
+
+    async fn users(state: &SharedState) {
+        for (name, role) in [
+            ("pinger", auth::Role::Collector),
+            ("boss", auth::Role::Admin),
+            ("reader", auth::Role::Viewer),
+        ] {
+            auth::create_user(&state.db, name, "password123", role)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn ping_auth_is_off_by_default() {
+        let s = state().await;
+        let (token, _) = make(&s, 3600, 600).await;
+        assert_eq!(
+            get(&s, HeaderMap::new(), &token).await.status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            get(&s, HeaderMap::new(), "nope").await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn basic_auth_when_on_globally() {
+        let f = crate::policy::tests::fixture("", |c| c.ping_auth = crate::config::PingAuth::Basic)
+            .await;
+        let s = &f.state;
+        users(s).await;
+        let (token, id) = make(s, 3600, 600).await;
+        let r = get(s, HeaderMap::new(), &token).await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        assert!(
+            r.headers()
+                .contains_key(axum::http::header::WWW_AUTHENTICATE)
+        );
+        for (u, p) in [
+            ("pinger", "wrong-password"),
+            ("nobody", "password123"),
+            ("reader", "password123"),
+        ] {
+            assert_eq!(
+                get(s, basic(u, p), &token).await.status(),
+                StatusCode::UNAUTHORIZED,
+                "{u}"
+            );
+        }
+        // Nothing was recorded by the refused requests.
+        assert!(
+            fetch_full(&s.db, id)
+                .await
+                .unwrap()
+                .unwrap()
+                .c
+                .last_ping
+                .is_none()
+        );
+        for u in ["pinger", "boss"] {
+            assert_eq!(
+                get(s, basic(u, "password123"), &token).await.status(),
+                StatusCode::OK,
+                "{u}"
+            );
+        }
+        // Unknown tokens are challenged too, so they cannot be probed anonymously.
+        assert_eq!(
+            get(s, HeaderMap::new(), "nope").await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            get(s, basic("pinger", "password123"), "nope")
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        // The same for the kind and meta routes.
+        let r = ping_kind(
+            State(s.clone()),
+            ConnectInfo("192.0.2.1:1".parse().unwrap()),
+            HeaderMap::new(),
+            Path((token.clone(), "fail".to_owned())),
+            Bytes::new(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+        let meta_call = |h: HeaderMap| {
+            ping_meta(
+                State(s.clone()),
+                ConnectInfo("192.0.2.1:1".parse().unwrap()),
+                h,
+                Path(token.clone()),
+                Bytes::from_static(br#"{"cpu_count":2}"#),
+            )
+        };
+        assert_eq!(
+            meta_call(HeaderMap::new()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            meta_call(basic("pinger", "password123")).await.status(),
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn basic_auth_per_host_override() {
+        // Off globally; required for laptop only.
+        let f = crate::policy::tests::fixture(
+            "check host laptop
+ ping auth basic
+",
+            |_| {},
+        )
+        .await;
+        crate::policy::reload(&f.state).await.unwrap();
+        let s = &f.state;
+        users(s).await;
+        let (laptop, _) = make(s, 3600, 600).await;
+        let nas_host = ensure_host(&s.db, "nas").await.unwrap();
+        let nas = generate_token();
+        sqlx::query("INSERT INTO checkins (host_id, name, token_hash, period, grace, created_at) VALUES (?, 'x', ?, 60, 60, ?)")
+            .bind(nas_host)
+            .bind(token_hash(&nas))
+            .bind(now())
+            .execute(&s.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            get(s, HeaderMap::new(), &laptop).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            get(s, basic("pinger", "password123"), &laptop)
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            get(s, HeaderMap::new(), &nas).await.status(),
+            StatusCode::OK
+        );
+
+        // On globally, switched off for one host.
+        f.write_rules(
+            "check host nas
+ ping auth off
+",
+        );
+        let g = crate::policy::tests::fixture("", |c| c.ping_auth = crate::config::PingAuth::Basic)
+            .await;
+        g.write_rules(
+            "check host nas
+ ping auth off
+",
+        );
+        crate::policy::reload(&g.state).await.unwrap();
+        let nas_host = ensure_host(&g.state.db, "nas").await.unwrap();
+        let t = generate_token();
+        sqlx::query("INSERT INTO checkins (host_id, name, token_hash, period, grace, created_at) VALUES (?, 'x', ?, 60, 60, ?)")
+            .bind(nas_host)
+            .bind(token_hash(&t))
+            .bind(now())
+            .execute(&g.state.db)
+            .await
+            .unwrap();
+        assert_eq!(
+            get(&g.state, HeaderMap::new(), &t).await.status(),
+            StatusCode::OK
+        );
+    }
+
+    #[tokio::test]
+    async fn basic_auth_guards_the_ping_key_route_too() {
+        let f = crate::policy::tests::fixture("", |c| c.ping_auth = crate::config::PingAuth::Basic)
+            .await;
+        let s = &f.state;
+        users(s).await;
+        let host_id = ensure_host(&s.db, "laptop").await.unwrap();
+        let key = crate::pingkey::generate_key();
+        sqlx::query("UPDATE hosts SET ping_key_hash = ? WHERE id = ?")
+            .bind(crate::pingkey::key_hash(&key))
+            .bind(host_id)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        let call = |h: HeaderMap, key: String| {
+            crate::pingkey::ping_success(
+                State(s.clone()),
+                ConnectInfo("192.0.2.1:1".parse().unwrap()),
+                h,
+                Path((key, "job".to_owned())),
+                Bytes::new(),
+            )
+        };
+        assert_eq!(
+            call(HeaderMap::new(), key.clone()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            call(HeaderMap::new(), "mpk_nope".into()).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            call(basic("pinger", "password123"), key).await.status(),
+            StatusCode::OK
+        );
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM checkins")
+            .fetch_one(&s.db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
     }
 }

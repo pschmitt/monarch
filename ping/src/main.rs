@@ -30,8 +30,13 @@ fn main() -> ExitCode {
 
 fn run(args: Args) -> Result<u8> {
     let url = args.resolve_url(std::env::var("MONARCH_PING_URL").ok())?;
+    let (url, credentials) = args.resolve_credentials(
+        &url,
+        std::env::var("MONARCH_PING_USER").ok(),
+        std::env::var("MONARCH_PING_PASSWORD_FILE").ok(),
+    )?;
     let send_meta = args.send_meta(std::env::var("MONARCH_PING_META").ok().as_deref());
-    let pinger = Pinger::new(&url, args.timeout, args.retries);
+    let pinger = Pinger::new(&url, args.timeout, args.retries, credentials);
 
     if args.command.is_empty() {
         let kind = match (args.fail, args.exit_code) {

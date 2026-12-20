@@ -23,8 +23,11 @@ mod mail_html;
 mod monit;
 mod notify;
 mod oidc;
+mod pingkey;
+mod policy;
 mod pull;
 mod push;
+mod rules;
 mod state;
 mod tasks;
 mod views;
@@ -57,6 +60,11 @@ enum Command {
     },
     /// Set a user's password, read from stdin.
     Passwd { username: String },
+    /// Check a rules file for errors (exit status 0 or 1), without a database.
+    CheckRules {
+        /// The rules file (see docs/rules.md)
+        file: PathBuf,
+    },
 }
 
 fn read_password() -> Result<String> {
@@ -78,6 +86,9 @@ async fn main() -> Result<()> {
         )
         .init();
     let cli = Cli::parse();
+    if let Some(Command::CheckRules { file }) = &cli.command {
+        return check_rules(file);
+    }
     let config = Config::load(cli.config.as_ref())?;
     let pool = db::connect(&config.database).await?;
 
@@ -104,6 +115,27 @@ async fn main() -> Result<()> {
             Ok(())
         }
         Command::Serve => serve(config, pool).await,
+        Command::CheckRules { .. } => unreachable!("handled above"),
+    }
+}
+
+/// `monarch check-rules FILE`: syntax and semantics only; token files are runtime
+/// paths and are not read.
+fn check_rules(file: &std::path::Path) -> Result<()> {
+    match policy::load_file(file) {
+        Ok((rules, _)) => {
+            println!(
+                "{}: ok ({} hosts, {} check-ins)",
+                file.display(),
+                rules.host_names().len(),
+                rules.checkins.len()
+            );
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
     }
 }
 
@@ -160,6 +192,16 @@ async fn serve(config: Config, pool: sqlx::SqlitePool) -> Result<()> {
     let listen = config.listen;
     let state = state::AppState::new(pool, config, settings)?;
     pull::sync_managed(&state).await?;
+    if state.config.rules_file.is_some() {
+        // An invalid file at startup is fatal: better than running with no rules.
+        policy::reload(&state)
+            .await
+            .map_err(|e| anyhow::anyhow!("rules file: {e}"))?;
+    } else {
+        // Without a file nothing is managed: check-ins declared earlier are removed.
+        policy::reload_empty(&state).await?;
+    }
+    spawn_sighup(state.clone());
     tasks::spawn(state.clone());
     pull::spawn(state.clone());
 
@@ -173,6 +215,18 @@ async fn serve(config: Config, pool: sqlx::SqlitePool) -> Result<()> {
             "/ping/{token}",
             get(checkins::ping_success)
                 .post(checkins::ping_success)
+                .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
+        .route(
+            "/ping/k/{key}/{slug}",
+            get(pingkey::ping_success)
+                .post(pingkey::ping_success)
+                .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
+        .route(
+            "/ping/k/{key}/{slug}/{kind}",
+            get(pingkey::ping_kind)
+                .post(pingkey::ping_kind)
                 .layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
         )
         .route(
@@ -220,6 +274,31 @@ async fn serve(config: Config, pool: sqlx::SqlitePool) -> Result<()> {
     )
     .await;
     Ok(())
+}
+
+/// Reload the rules file on SIGHUP. A failing reload keeps the previous rules.
+fn spawn_sighup(state: state::SharedState) {
+    #[cfg(unix)]
+    tokio::spawn(async move {
+        let Ok(mut hup) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
+        else {
+            return;
+        };
+        while hup.recv().await.is_some() {
+            if state.config.rules_file.is_none() {
+                tracing::info!("SIGHUP: no rules_file configured");
+                continue;
+            }
+            match policy::reload(&state).await {
+                Ok(r) => tracing::info!(?r, "SIGHUP: rules reloaded"),
+                Err(e) => {
+                    tracing::error!("SIGHUP: rules not reloaded, keeping the previous ones: {e}")
+                }
+            }
+        }
+    });
+    #[cfg(not(unix))]
+    let _ = state;
 }
 
 async fn shutdown() {

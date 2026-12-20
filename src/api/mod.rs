@@ -16,10 +16,16 @@ mod checkins;
 mod events;
 mod hosts;
 mod metrics;
+mod rules;
 mod stream;
 mod targets;
 mod tokens;
 
+#[cfg(test)]
+pub use checkins::{
+    CheckinPatch as CheckinPatchForTest, remove as checkins_remove, rotate as checkins_rotate,
+    update as checkins_update,
+};
 pub use hosts::action_by_name as hosts_action;
 #[cfg(test)]
 pub use hosts::update as hosts_update;
@@ -99,6 +105,12 @@ pub fn router() -> Router<SharedState> {
         )
         .route("/checkins/{id}/token", post(checkins::rotate))
         .route("/checkins/{id}/pings", get(checkins::pings))
+        .route("/rules", get(rules::get))
+        .route("/rules/reload", post(rules::reload))
+        .route(
+            "/hosts/{id}/ping-key",
+            post(rules::ping_key_create).delete(rules::ping_key_revoke),
+        )
         .route("/checks/alerts", get(check_alerts::list))
         .route(
             "/hosts/{id}/services/{name}/alerts",

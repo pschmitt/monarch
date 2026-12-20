@@ -48,6 +48,34 @@ pub struct Config {
     pub allow_exec_channels: bool,
     /// Pings kept per check-in in the ping log (the newest ones).
     pub ping_log_keep: usize,
+    /// Optional declarative rules file (see `rules.rs`), read at startup, on SIGHUP and
+    /// `POST /api/rules/reload`.
+    pub rules_file: Option<PathBuf>,
+    /// Whether `/ping/...` requires HTTP basic auth of a collector or admin user.
+    /// Hosts can override it in the rules file.
+    pub ping_auth: PingAuth,
+    /// Period and grace of check-ins created on first ping through a host's ping key:
+    /// seconds, or text such as `30m`, `1d`.
+    pub autocreate_period: String,
+    pub autocreate_grace: String,
+}
+
+/// Whether pings need HTTP basic auth.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PingAuth {
+    #[default]
+    Off,
+    Basic,
+}
+
+impl PingAuth {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Basic => "basic",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -173,6 +201,10 @@ impl Default for Config {
             disable_password_login: false,
             allow_exec_channels: false,
             ping_log_keep: 100,
+            rules_file: None,
+            ping_auth: PingAuth::Off,
+            autocreate_period: "1d".into(),
+            autocreate_grace: "1h".into(),
         }
     }
 }
@@ -215,7 +247,30 @@ impl Config {
         if let Ok(v) = std::env::var("MONARCH_INITIAL_ADMIN_PASSWORD_FILE") {
             cfg.initial_admin_password_file = Some(v.into());
         }
+        if let Ok(v) = std::env::var("MONARCH_RULES_FILE")
+            && !v.is_empty()
+        {
+            cfg.rules_file = Some(v.into());
+        }
+        cfg.autocreate_secs()?;
         Ok(cfg)
+    }
+
+    /// Period and grace for check-ins created on first ping, in seconds.
+    pub fn autocreate_secs(&self) -> Result<(i64, i64)> {
+        let parse = |key: &str, v: &str| {
+            crate::checkins::parse_duration(v)
+                .with_context(|| format!("{key}: use seconds or text such as 30m, 1d"))
+        };
+        let period = parse("autocreate_period", &self.autocreate_period)?;
+        let grace = parse("autocreate_grace", &self.autocreate_grace)?;
+        if !(60..=crate::rules::MAX_PERIOD).contains(&period) {
+            anyhow::bail!("autocreate_period must be between 1 minute and 366 days");
+        }
+        if !(0..=crate::rules::MAX_PERIOD).contains(&grace) {
+            anyhow::bail!("autocreate_grace must be at most 366 days");
+        }
+        Ok((period, grace))
     }
 }
 

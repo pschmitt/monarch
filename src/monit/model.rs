@@ -23,9 +23,18 @@ pub const SERVICE_TYPES: [&str; 9] = [
 /// Synthetic service type of check-ins (see `checkins.rs`); Monit uses 0-8.
 pub const SERVICE_TYPE_CHECKIN: i64 = 100;
 
+/// Synthetic service type of the `platform` service raised by platform rules.
+pub const SERVICE_TYPE_PLATFORM: i64 = 101;
+
+/// Services of a type from here on are made by Monarch; a Monit report never removes them.
+pub const SERVICE_TYPE_SYNTHETIC: i64 = 100;
+
 pub fn service_type_name(t: i64) -> &'static str {
     if t == SERVICE_TYPE_CHECKIN {
         return "checkin";
+    }
+    if t == SERVICE_TYPE_PLATFORM {
+        return "platform";
     }
     usize::try_from(t)
         .ok()
@@ -46,6 +55,7 @@ pub fn service_type_label(t: i64) -> &'static str {
         7 => "Program",
         8 => "Net",
         SERVICE_TYPE_CHECKIN => "Check-in",
+        SERVICE_TYPE_PLATFORM => "Platform",
         _ => "Unknown",
     }
 }
@@ -171,6 +181,7 @@ pub const EVENTS: &[(i64, &str, &str, &str)] = &[
         "Check-in failed",
         "Check-in received",
     ),
+    (EVENT_RULE, "rule", "Rule violated", "Rule satisfied"),
 ];
 
 /// Synthetic event bit used for "host stopped reporting" events.
@@ -178,6 +189,10 @@ pub const EVENT_HEARTBEAT: i64 = 0x100000;
 
 /// Synthetic event bit for check-ins that failed, are overdue or recovered.
 pub const EVENT_CHECKIN: i64 = 0x80000000;
+
+/// Synthetic event bit for findings of the rules file: unexpected or missing services,
+/// platform rules, managed check-ins removed.
+pub const EVENT_RULE: i64 = 1 << 32;
 
 pub fn event_kind(bits: i64) -> &'static str {
     EVENTS
@@ -265,6 +280,7 @@ pub fn status_text(type_id: i64, status: i64, monitor: i64, pending_action: i64)
             7 => "Status ok",
             8 => "UP",
             SERVICE_TYPE_CHECKIN => "Checked in",
+            SERVICE_TYPE_PLATFORM => "Platform rules hold",
             _ => "OK",
         }
         .to_owned()
