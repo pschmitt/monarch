@@ -58,6 +58,15 @@ The service page of a check-in shows the same table to admins, with the duration
 matching `start` when there is one, and the body expandable per row. See
 [`GET /api/checkins/:id/pings`](API.md#check-ins).
 
+## Declared check-ins and ping keys
+
+Check-ins can be declared in the [rules file](rules.md): they are then managed (read-only
+in the API, CLI and web UI), may share their token with the client through a token file, and
+can raise failures from the body of a ping. A host with the `open` policy can also hand out a
+per-host **ping key**: `POST /ping/k/<key>/<name>` creates the check-in `<name>` on its first
+ping. With the `whitelist` policy an undeclared name answers `403`. Optionally, ping routes can
+require HTTP basic auth (`ping_auth`). All of it is described in [rules](rules.md).
+
 ## monarch-ping
 
 `monarch-ping` is a small client in the spirit of runitor. It wraps a command: it pings
@@ -83,12 +92,13 @@ monarch-ping --url-file /run/secrets/backup-ping --exit-code 2
 | `MONARCH_PING_URL` | The URL from the environment (used when neither flag is given) |
 | `--meta`, `MONARCH_PING_META=1` | Also send the host's platform, see below. Off by default |
 | `--no-meta` | Do not send it, even when `MONARCH_PING_META` is set |
+| `--user NAME`, `--password-file FILE` | HTTP basic auth for servers with `ping_auth = "basic"`; also `MONARCH_PING_USER`, `MONARCH_PING_PASSWORD_FILE`, or `https://user:password@host/ping/...`. The password is never printed |
 | `--timeout SECS` | Timeout of each request, default 10 |
 | `--retries N` | Retries after a network error or a 5xx answer, default 3 |
 | `--fail`, `--exit-code N`, `--body-file F` | For the form without a command; `-` reads the body from stdin |
 
 A failing ping or metadata upload only prints a warning: it never changes the exit code of
-the wrapped command. The token is not printed in warnings. Used without a command, an
+the wrapped command. The token, a ping key and the password are not printed in warnings; the reason an answer gave (for example the 403 of a `whitelist` host) is. Used without a command, an
 unreachable server is an error (exit status 2).
 
 Build it with `nix build .#monarch-ping`, a package that holds just this binary

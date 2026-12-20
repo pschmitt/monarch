@@ -90,6 +90,7 @@ Reload Monit (`monit reload`) and the host shows up within one poll cycle.
 | [Monit agents](docs/agents.md) | `set mmonit`, collector accounts and service action URLs |
 | [Pull mode](docs/pull-mode.md) | Poll agents directly or through SSH |
 | [Check-ins](docs/checkins.md) | Watch jobs and agent-less hosts, `monarch-ping`, migrate from healthchecks.io |
+| [Rules file](docs/rules.md) | Managed check-ins, open or whitelist policy, ping keys, body and platform rules |
 | [Configuration](docs/configuration.md) | Config file, environment variables and CLI user management |
 | [Single sign-on](docs/oidc.md) | OpenID Connect and group-to-role mapping |
 | [Reverse proxy](docs/reverse-proxy.md) | nginx settings and the NixOS nginx option |

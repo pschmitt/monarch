@@ -16,6 +16,13 @@ collector_denylist = [ "192.0.2.10", "blocked.example.net" ]
 session_days = 30
 # Pings kept per check-in in the ping log (the newest ones)
 ping_log_keep = 100
+# Declarative rules (managed check-ins, policy, ping keys), see rules.md
+rules_file = "/etc/monarch/rules"        # MONARCH_RULES_FILE
+# "off" (default) or "basic": HTTP basic auth on /ping/... (per host: `ping auth` in the rules)
+ping_auth = "off"
+# Defaults of check-ins created through a ping key
+autocreate_period = "1d"
+autocreate_grace = "1h"
 initial_admin_user = "admin"
 initial_admin_password_file = "/run/secrets/monarch-admin"
 

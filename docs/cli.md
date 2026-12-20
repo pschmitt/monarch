@@ -80,7 +80,7 @@ name is an error that lists the candidates.
 | --- | --- |
 | `monarchctl status [--check]` | Hosts, services, what needs attention and recent events. `--check` exits 1 when a host is offline or degraded or a service fails |
 | `monarchctl hosts` | One line per host |
-| `monarchctl host <host>` | A host's details and its services |
+| `monarchctl host <host>` | A host's details (including policy, ping auth and turned-away services) and its services |
 | `monarchctl services [--state failed\|ok\|unmonitored\|pending\|init\|stale] [--host H] [-q TEXT]` | Services of all hosts, worst first |
 | `monarchctl events [--unacked] [--host H] [-n N] [-f]` | Events, oldest first. `-f` keeps running and prints new events from the live stream |
 | `monarchctl ack <event-id>...` | Acknowledge events |
@@ -89,6 +89,9 @@ name is an error that lists the candidates.
 | `monarchctl unmute <host>` | Resume notifications (admin) |
 | `monarchctl targets` | List pull-mode targets |
 | `monarchctl targets poll <target>` | Poll a target now by id or name; exits 1 if the poll failed |
+| `monarchctl host ping-key <host> [--rotate\|--revoke]` | Create the host's [ping key](rules.md#ping-keys) and print its URL once; `--rotate` replaces it |
+| `monarchctl rules` | The active rules file, its host policies and managed check-ins |
+| `monarchctl rules reload` | Re-read the rules file (admin); an invalid file keeps the previous rules |
 | `monarchctl checkin` | List [check-ins](checkins.md) |
 | `monarchctl checkin create <host> <name> --period 1d [--grace 1h]` | Create a check-in and print its ping URL, which is shown only once |
 | `monarchctl checkin show <name-or-id> [--host H]` | Details of a check-in |

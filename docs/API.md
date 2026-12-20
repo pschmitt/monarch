@@ -429,6 +429,24 @@ whose reported data is never overwritten. The same fields exist in `os`,
 and `platform_updated_at` (unix time of the last such update, or `null`) are set only
 for agent-less hosts. Example, with `jq` and `curl`: see [check-ins](checkins.md#from-the-host).
 
+### Ping key routes
+
+Created by an admin with `POST /api/hosts/:id/ping-key`, see [rules](rules.md#ping-keys).
+
+| Method | Path | Effect |
+| --- | --- | --- |
+| GET, POST | `/ping/k/:key/:slug` | Success; creates the check-in on first use |
+| GET, POST | `/ping/k/:key/:slug/start`, `/fail`, `/log`, `/:status` | As above |
+| POST | `/ping/k/:key/:slug/meta` | Platform data, as for tokens |
+
+Answers: `200`, `400` (invalid slug or body), `401` (basic auth required), `403` with a
+plain-text reason (`whitelist` host, undeclared slug), `404` (unknown key), `409` (a Monit
+service has that name).
+
+With `ping_auth = "basic"` (globally or for a host through the rules) every `/ping/...` route also
+needs HTTP basic auth of a `collector` or `admin` user: `401` and `WWW-Authenticate: Basic
+realm="monarch ping"` otherwise.
+
 ### Management (admin)
 
 - `GET /api/checkins` → `Checkin[]`
@@ -467,8 +485,13 @@ interface Checkin {
   last_result: "ok" | "fail" | null; last_body: string | null;
   deadline: number;                              // alerts when no ping arrived by then
   created_at: number;
+  managed: boolean;                              // declared in the rules file: read-only
+  token_from_file: boolean;                      // `with token file`: cannot be rotated
 }
 ```
+
+`PATCH` and `DELETE` of a managed check-in answer `409`, and so does `POST .../token` when it has
+a token file. Its service `data` has `checkin_id` and `managed`.
 
 `ping_url` is built from the public URL (`public_url`, see
 [configuration](configuration.md)). While that is still the local default, the
@@ -476,6 +499,25 @@ interface Checkin {
 used instead.
 
 Service actions (start, stop, restart, ...) refuse check-ins with `409`.
+
+## Rules and policy (admin)
+
+See [rules](rules.md).
+
+- `GET /api/rules` → the active rules: `{file, source, loaded_at, error, error_at, policy,
+  ping_auth, hosts: [{name, policy, ping_auth, expect, platform}], checkins: [{host, name, period,
+  grace, token_file, body, platform}]}`. `error` is the message of the last failed reload, whose
+  rules are not active.
+- `POST /api/rules/reload` → the same; `422` with the `line:column: message` error when the file
+  is invalid (the previous rules stay), `400` when no rules file is configured.
+- `POST /api/hosts/:id/ping-key` body `{"rotate"?: bool}` → `{key, ping_url}`, shown only once;
+  `409` when a key exists and `rotate` is not set.
+- `DELETE /api/hosts/:id/ping-key` → `204`.
+
+`GET /api/hosts/:id` also returns `policy` (`"open"`, `"whitelist"`), `policy_source`
+(`"default"`, `"global"`, `"host"`), `ping_auth`, `ping_key_set` and
+`rejected: [{kind: "service"|"checkin", name, since}]`, what a `whitelist` host turned away.
+Services of type `platform` (`type_id` 101) are made by Monarch for platform rules.
 
 ## Settings
 

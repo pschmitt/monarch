@@ -60,3 +60,10 @@ At most 24 entries per check are kept, labels are limited to 64 characters
 and entries that do not parse are skipped. Monit itself does not look at the
 performance data: alert on the script's exit status as usual.
 
+
+## Allowing only declared services
+
+By default a host may report any service. With the `whitelist` policy of the [rules file](rules.md#service-policy-open-and-whitelist)
+only the services named by `expect service` (and the system service) are stored; the others are turned away with a
+deduplicated `failed` event, while the report is still accepted (`200`, with the rejected names in the body and the
+`X-Monarch-Rejected` header). A declared service that stops being reported raises an event too.
