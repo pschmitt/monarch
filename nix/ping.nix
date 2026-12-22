@@ -1,6 +1,5 @@
 {
   lib,
-  stdenv,
   runCommand,
   # crane's library for this nixpkgs (`crane.mkLib pkgs`).
   craneLib,

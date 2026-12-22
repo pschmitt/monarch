@@ -71,7 +71,16 @@ fn ping(url: &str, args: &[&str]) -> Output {
 #[test]
 fn wraps_a_command_and_passes_its_exit_code() {
     let (url, log) = server(200);
-    let out = ping(&url, &["--no-meta", "--", "sh", "-c", "echo hi; echo oops >&2; exit 3"]);
+    let out = ping(
+        &url,
+        &[
+            "--no-meta",
+            "--",
+            "sh",
+            "-c",
+            "echo hi; echo oops >&2; exit 3",
+        ],
+    );
     assert_eq!(out.status.code(), Some(3));
     assert_eq!(String::from_utf8_lossy(&out.stdout), "hi\n");
     assert_eq!(String::from_utf8_lossy(&out.stderr), "oops\n");
@@ -86,7 +95,12 @@ fn wraps_a_command_and_passes_its_exit_code() {
 fn sends_no_metadata_unless_asked() {
     let (url, log) = server(200);
     assert_eq!(ping(&url, &["--", "true"]).status.code(), Some(0));
-    let paths: Vec<_> = log.lock().unwrap().iter().map(|l| l.split(' ').nth(1).unwrap().to_owned()).collect();
+    let paths: Vec<_> = log
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|l| l.split(' ').nth(1).unwrap().to_owned())
+        .collect();
     assert_eq!(paths, ["/ping/tok/start", "/ping/tok/0"]);
 }
 
@@ -100,7 +114,10 @@ fn sends_metadata_once_with_the_flag_or_env() {
     assert_eq!(paths, ["/ping/tok/start", "/ping/tok/meta", "/ping/tok/0"]);
     let body = log[1].splitn(3, ' ').nth(2).unwrap();
     let v: serde_json::Value = serde_json::from_str(body).unwrap();
-    assert!(v.get("os_name").is_some() && v.get("cpu_count").is_some(), "{body}");
+    assert!(
+        v.get("os_name").is_some() && v.get("cpu_count").is_some(),
+        "{body}"
+    );
 
     let (url, log) = server(200);
     let out = Command::new(env!("CARGO_BIN_EXE_monarch-ping"))
@@ -121,7 +138,10 @@ fn a_broken_server_never_changes_the_exit_code() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("warning"));
     assert!(!log.lock().unwrap().is_empty());
     // Nothing listens at all.
-    let out = ping("http://127.0.0.1:9/ping/tok", &["--no-meta", "--", "sh", "-c", "exit 5"]);
+    let out = ping(
+        "http://127.0.0.1:9/ping/tok",
+        &["--no-meta", "--", "sh", "-c", "exit 5"],
+    );
     assert_eq!(out.status.code(), Some(5));
 }
 
