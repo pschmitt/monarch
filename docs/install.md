@@ -6,8 +6,9 @@ options below, then [point your Monit agents at it](agents.md).
 ## Binaries and container image
 
 Static Linux binaries (x86_64, aarch64) are attached to each
-[release](https://github.com/pschmitt/monarch/releases), and a multi-arch image
-is published as `ghcr.io/pschmitt/monarch`:
+[release](https://github.com/pschmitt/monarch/releases). A multi-arch image
+(amd64, arm64) is published as `ghcr.io/pschmitt/monarch`; `latest` follows the
+`main` branch:
 
 ```sh
 docker run -p 8080:8080 -v monarch:/data ghcr.io/pschmitt/monarch

@@ -1,0 +1,33 @@
+name: Container image
+
+# Publishes ghcr.io/pschmitt/monarch:latest from main once Circus has built the
+# commit, so the jobs only fetch the images from the cache. Versioned tags come
+# from release.yml.
+on:
+  status:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Image
+    if: >-
+      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'status' && github.event.context == 'circus/artifacts'
+      && github.event.state == 'success' && github.event.sha == github.sha) }}
+    permissions:
+      contents: read
+      packages: write
+    uses: pschmitt/ci-workflows/.github/workflows/nix-image.yaml@main
+    with:
+      image-name: ghcr.io/pschmitt/monarch
+      package: .#image
+      platforms: linux/amd64,linux/arm64
+      test-script: scripts/test-image.sh
+      publish: true
+    secrets:
+      s3_store: ${{ secrets.NIKS3_S3_STORE }}
+      s3_access_key: ${{ secrets.NIKS3_S3_ACCESS_KEY }}
+      s3_secret_key: ${{ secrets.NIKS3_S3_SECRET_KEY }}

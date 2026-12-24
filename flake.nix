@@ -76,7 +76,7 @@
           };
           image = pkgs.dockerTools.buildLayeredImage {
             name = "ghcr.io/pschmitt/monarch";
-            tag = monarch-static.version;
+            tag = "latest";
             contents = [
               pkgs.cacert
               pkgs.openssh
