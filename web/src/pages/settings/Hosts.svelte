@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowUpRight, CircleCheck, CircleX, Lock, LoaderCircle, Pencil, Plug, Save, X } from "@lucide/svelte";
+  import { ArrowUpRight, CircleCheck, CircleX, Lock, LoaderCircle, Pencil, Plug, Save, Terminal, X } from "@lucide/svelte";
   import { api } from "../../lib/api";
   import type { HostAccess, Settings } from "../../lib/types";
   import { hostName, urlSourceLabel } from "../../lib/format";
@@ -21,6 +21,9 @@
   let override_url = $state("");
   let override_username = $state("");
   let override_password = $state("");
+  let use_ssh = $state(false);
+  let ssh_destination = $state("");
+  let ssh_port = $state<number | null>(null);
   let tls_skip_verify = $state(false);
   let saving = $state(false);
   let testing = $state(false);
@@ -67,6 +70,9 @@
     override_url = h.override_url ?? "";
     override_username = h.override_username ?? "";
     override_password = "";
+    use_ssh = !!h.override_ssh;
+    ssh_destination = h.override_ssh?.destination ?? "";
+    ssh_port = h.override_ssh?.port ?? null;
     tls_skip_verify = h.tls_skip_verify;
     test = null;
     editOpen = true;
@@ -77,7 +83,12 @@
     if (!editing) return;
     saving = true;
     try {
-      const patch: Record<string, unknown> = { override_url, override_username, tls_skip_verify };
+      const patch: Record<string, unknown> = {
+        override_url,
+        override_username,
+        override_ssh: use_ssh && ssh_destination.trim() ? { destination: ssh_destination.trim(), port: ssh_port || null } : null,
+        tls_skip_verify,
+      };
       if (override_password) patch.override_password = override_password;
       await api.updateHost(editing.id, patch);
       toast("ok", `${hostName(editing)} saved`);
@@ -184,8 +195,13 @@
                 </td>
                 <td class="max-w-80">
                   <div class="num truncate text-xs text-fg" title={h.monit_url ?? ""}>{h.monit_url ?? "—"}</div>
-                  <div class="mt-1">
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
                     <Badge size="sm" tone={sourceTone(h)}>{h.monit_url_source ? urlSourceLabel[h.monit_url_source] : "no httpd"}</Badge>
+                    {#if h.override_ssh}
+                      <span class="num inline-flex max-w-52 items-center gap-1 truncate rounded-md border border-[color-mix(in_oklab,var(--mn-accent)_35%,transparent)] bg-[color-mix(in_oklab,var(--mn-accent)_10%,transparent)] px-1.5 py-px text-[10px] text-fg" title="ssh -W via {h.override_ssh.destination}{h.override_ssh.port ? ` -p ${h.override_ssh.port}` : ''}">
+                        <Terminal size={10} class="shrink-0 text-accent" />{h.override_ssh.destination}{h.override_ssh.port && h.override_ssh.port !== 22 ? `:${h.override_ssh.port}` : ""}
+                      </span>
+                    {/if}
                   </div>
                 </td>
                 <td class="text-xs text-fg-2">
@@ -219,8 +235,10 @@
     <form class="space-y-4" onsubmit={saveOverride}>
       <div>
         <label class="label" for="ha-url">URL override</label>
-        <input id="ha-url" class="input num" placeholder={editing.monit_url ?? "https://host.example.com:2812"} bind:value={override_url} />
-        <p class="hint">Leave empty to use {settings?.action_url_template ? "the URL template" : "the reported address"}.</p>
+        <input id="ha-url" class="input num" placeholder={use_ssh ? "http://127.0.0.1:2812" : (editing.monit_url ?? "https://host.example.com:2812")} bind:value={override_url} />
+        <p class="hint">
+          {#if use_ssh}As seen from the SSH jump host (must be <code class="num">http://</code>).{:else}Leave empty to use {settings?.action_url_template ? "the URL template" : "the reported address"}.{/if}
+        </p>
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
         <div>
@@ -231,6 +249,30 @@
           <label class="label" for="ha-pass">Password override</label>
           <input id="ha-pass" class="input" type="password" autocomplete="new-password" placeholder={editing.has_override_password ? "•••••••• (unchanged)" : ""} bind:value={override_password} />
         </div>
+      </div>
+      <div class="rounded-xl border border-line {use_ssh ? 'bg-surface-2/40' : ''} transition-colors">
+        <label class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
+          <span class="flex items-center gap-3">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong bg-surface-2 text-accent"><Terminal size={15} /></span>
+            <span>
+              <span class="block text-[13px] font-medium text-fg">Connect via SSH</span>
+              <span class="block text-xs text-fg-3">Tunnel actions through <code class="num">ssh -W</code> using Monarch's SSH key</span>
+            </span>
+          </span>
+          <Switch bind:checked={use_ssh} label="Connect via SSH" />
+        </label>
+        {#if use_ssh}
+          <div class="grid gap-3 border-t border-line px-4 py-3 sm:grid-cols-[minmax(0,1fr)_120px] animate-in">
+            <div>
+              <label class="label" for="ha-ssh-dest">Jump host</label>
+              <input id="ha-ssh-dest" class="input num" placeholder="user@jump.example.com" bind:value={ssh_destination} autocomplete="off" />
+            </div>
+            <div>
+              <label class="label" for="ha-ssh-port">Port</label>
+              <input id="ha-ssh-port" class="input num" type="number" min="1" max="65535" placeholder="22" bind:value={ssh_port} />
+            </div>
+          </div>
+        {/if}
       </div>
       <div class="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
         <div>

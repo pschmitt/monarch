@@ -252,6 +252,55 @@ async fn url_template(state: &SharedState) -> String {
     state.settings.read().await.action_url_template.clone()
 }
 
+fn override_ssh_json(h: &HostRow) -> Value {
+    h.override_ssh_destination
+        .as_deref()
+        .filter(|d| !d.is_empty())
+        .map(|d| json!({"destination": d, "port": h.override_ssh_port}))
+        .unwrap_or(Value::Null)
+}
+
+fn parse_override_ssh(value: &Value) -> ApiResult<(Option<String>, Option<i64>)> {
+    match value {
+        Value::Null => Ok((None, None)),
+        Value::Object(obj) => {
+            let dest = match obj.get("destination") {
+                None | Some(Value::Null) => "",
+                Some(Value::String(s)) => s.trim(),
+                _ => {
+                    return Err(ApiError::bad_request(
+                        "override_ssh.destination must be a string",
+                    ));
+                }
+            };
+            if dest.is_empty() {
+                return Ok((None, None));
+            }
+            if dest.starts_with('-') {
+                return Err(ApiError::bad_request("invalid SSH destination"));
+            }
+            let port = match obj.get("port") {
+                None | Some(Value::Null) => None,
+                Some(v) => {
+                    let p = v.as_i64().ok_or_else(|| {
+                        ApiError::bad_request("override_ssh.port must be an integer")
+                    })?;
+                    if !(1..=65535).contains(&p) {
+                        return Err(ApiError::bad_request(
+                            "override_ssh.port must be between 1 and 65535",
+                        ));
+                    }
+                    Some(p)
+                }
+            };
+            Ok((Some(dest.to_owned()), port))
+        }
+        _ => Err(ApiError::bad_request(
+            "override_ssh must be an object or null",
+        )),
+    }
+}
+
 /// How Monarch reaches each host's Monit HTTP interface, for Settings → Hosts.
 pub async fn access(State(state): State<SharedState>, user: User) -> ApiResult<Json<Vec<Value>>> {
     user.require(Role::Admin)?;
@@ -281,6 +330,7 @@ pub async fn access(State(state): State<SharedState>, user: User) -> ApiResult<J
                     "override_url": h.override_url,
                     "override_username": h.override_username,
                     "has_override_password": h.override_password.as_deref().is_some_and(|p| !p.is_empty()),
+                    "override_ssh": override_ssh_json(h),
                     "has_reported_credentials": h.reported_username.is_some(),
                     "tls_skip_verify": h.tls_skip_verify != 0,
                     "replacement_of": h.replacement_of,
@@ -333,6 +383,7 @@ async fn host_detail(state: &SharedState, h: &HostRow) -> ApiResult<Value> {
         "override_url": h.override_url,
         "override_username": h.override_username,
         "has_override_password": h.override_password.as_deref().is_some_and(|p| !p.is_empty()),
+        "override_ssh": override_ssh_json(h),
         "has_reported_credentials": h.reported_username.is_some(),
         "tls_skip_verify": h.tls_skip_verify != 0,
         "servicegroups": groups,
@@ -374,7 +425,7 @@ pub async fn update(
     Json(body): Json<Map<String, Value>>,
 ) -> ApiResult<Json<Value>> {
     user.require(Role::Admin)?;
-    load_host(&state, id).await?;
+    let existing = load_host(&state, id).await?;
     // Platform data of agent-less hosts; Monit agents report their own.
     let platform: Map<String, Value> = body
         .iter()
@@ -390,10 +441,59 @@ pub async fn update(
             ));
         }
     }
+
+    // Validate override_url and override_ssh together before mutating the row.
+    let mut prospective = existing.clone();
+    let parsed_ssh = match body.get("override_ssh") {
+        Some(v) => {
+            let (dest, port) = parse_override_ssh(v)?;
+            prospective.override_ssh_destination = dest.clone();
+            prospective.override_ssh_port = port;
+            Some((dest, port))
+        }
+        None => None,
+    };
+    if let Some(v) = body.get("override_url") {
+        let mut u = opt_string(v)?;
+        if let Some(raw) = &u {
+            if !(raw.starts_with("http://") || raw.starts_with("https://")) {
+                return Err(ApiError::bad_request(
+                    "override_url must start with http:// or https://",
+                ));
+            }
+            u = Some(raw.trim_end_matches('/').to_owned());
+        }
+        prospective.override_url = u;
+    }
+    if prospective
+        .override_ssh_destination
+        .as_deref()
+        .is_some_and(|d| !d.is_empty())
+        && prospective
+            .monit_url(&url_template(&state).await)
+            .is_some_and(|(u, _)| u.starts_with("https://"))
+    {
+        return Err(ApiError::bad_request(
+            "use an http:// URL with SSH (the tunnel already encrypts)",
+        ));
+    }
+
     for (key, value) in body.iter().filter(|(k, _)| !checkins::is_platform_field(k)) {
         let column = match key.as_str() {
             "display_name" | "description" | "override_url" | "override_username"
             | "override_password" => key.as_str(),
+            "override_ssh" => {
+                let (dest, port) = parsed_ssh.clone().unwrap_or((None, None));
+                sqlx::query(
+                    "UPDATE hosts SET override_ssh_destination = ?, override_ssh_port = ? WHERE id = ?",
+                )
+                .bind(dest)
+                .bind(port)
+                .bind(id)
+                .execute(&state.db)
+                .await?;
+                continue;
+            }
             "ignored" => {
                 let b = value
                     .as_bool()
@@ -439,11 +539,6 @@ pub async fn update(
         if column == "override_url"
             && let Some(u) = &v
         {
-            if !(u.starts_with("http://") || u.starts_with("https://")) {
-                return Err(ApiError::bad_request(
-                    "override_url must start with http:// or https://",
-                ));
-            }
             v = Some(u.trim_end_matches('/').to_owned());
         }
         sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -693,5 +788,112 @@ mod tests {
             overview(State(state), user).await.unwrap().0["hosts"]["offline"],
             1
         );
+    }
+
+    #[tokio::test]
+    async fn host_override_ssh_configures_action_target() {
+        let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO hosts (monit_id, hostname, httpd_address, httpd_port, first_seen, last_seen, online)
+             VALUES ('wwan', 'brkn-wwan', '0.0.0.0', 2812, 0, 0, 1)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let state = AppState::new(db, Config::default(), Settings::default()).unwrap();
+        let user = User {
+            id: 1,
+            username: "admin".into(),
+            role: "admin".into(),
+            created_at: 0,
+            last_login: None,
+            auth_source: "local".into(),
+            sso: false,
+            email: None,
+            avatar: None,
+        };
+        let patch = |v: Value| Json(serde_json::from_value(v).unwrap());
+
+        // Rejects https:// when SSH jump host is set.
+        let err = update(
+            State(state.clone()),
+            user.clone(),
+            Path(1),
+            patch(json!({
+                "override_url": "https://10.20.0.1:2812",
+                "override_ssh": {"destination": "monarch-pull@turris"}
+            })),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+
+        // Rejects option-like destination.
+        let err = update(
+            State(state.clone()),
+            user.clone(),
+            Path(1),
+            patch(json!({
+                "override_url": "http://10.20.0.1:2812",
+                "override_ssh": {"destination": "-oProxyCommand=evil"}
+            })),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+
+        // Saves http:// URL + SSH jump host and exposes it in detail, access, and action_target.
+        let updated = update(
+            State(state.clone()),
+            user.clone(),
+            Path(1),
+            patch(json!({
+                "override_url": "http://10.20.0.1:2812/",
+                "override_ssh": {"destination": "monarch-pull@turris", "port": 2222}
+            })),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(updated["override_url"], "http://10.20.0.1:2812");
+        assert_eq!(
+            updated["override_ssh"],
+            json!({"destination": "monarch-pull@turris", "port": 2222})
+        );
+
+        let access_rows = access(State(state.clone()), user.clone()).await.unwrap().0;
+        assert_eq!(
+            access_rows[0]["override_ssh"],
+            json!({"destination": "monarch-pull@turris", "port": 2222})
+        );
+
+        let host_row = load_host(&state, 1).await.unwrap();
+        let target = views::action_target(&state.db, &state.config, "", &host_row)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.base_url, "http://10.20.0.1:2812");
+        let ssh = target.ssh.expect("expected SSH jump host on action target");
+        assert_eq!(ssh.destination, "monarch-pull@turris");
+        assert_eq!(ssh.port, Some(2222));
+
+        // Clearing with null restores direct connection.
+        let cleared = update(
+            State(state.clone()),
+            user,
+            Path(1),
+            patch(json!({"override_ssh": null})),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(cleared["override_ssh"], Value::Null);
+        let host_row = load_host(&state, 1).await.unwrap();
+        let target = views::action_target(&state.db, &state.config, "", &host_row)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(target.ssh.is_none());
     }
 }

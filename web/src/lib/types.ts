@@ -168,6 +168,7 @@ export interface HostDetail extends Omit<HostSummary, "services"> {
   override_url: string | null;
   override_username: string | null;
   has_override_password: boolean;
+  override_ssh: { destination: string; port: number | null } | null;
   has_reported_credentials: boolean;
   tls_skip_verify: boolean;
   servicegroups: Record<string, string[]>;
@@ -192,6 +193,7 @@ export interface HostAccess {
   override_url: string | null;
   override_username: string | null;
   has_override_password: boolean;
+  override_ssh: { destination: string; port: number | null } | null;
   has_reported_credentials: boolean;
   tls_skip_verify: boolean;
   replacement_of: number | null;

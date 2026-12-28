@@ -488,6 +488,7 @@ function buildFleet(): MockHost[] {
       override_url: null,
       override_username: null,
       has_override_password: false,
+      override_ssh: null,
       has_reported_credentials: spec.name !== "gw-01",
       tls_skip_verify: true,
       servicegroups: groups,
@@ -909,8 +910,8 @@ export function createMock(): MockTransport {
       return delay(
         fleet.map(({ detail: d }) => {
           const { id, hostname, display_name, online, source, target_id, httpd, remote_addr, monit_url, monit_url_source } = d;
-          const { override_url, override_username, has_override_password, has_reported_credentials, tls_skip_verify } = d;
-          return { id, hostname, display_name, online, source, target_id, httpd, remote_addr, monit_url, monit_url_source, override_url, override_username, has_override_password, has_reported_credentials, tls_skip_verify };
+          const { override_url, override_username, has_override_password, override_ssh, has_reported_credentials, tls_skip_verify } = d;
+          return { id, hostname, display_name, online, source, target_id, httpd, remote_addr, monit_url, monit_url_source, override_url, override_username, has_override_password, override_ssh, has_reported_credentials, tls_skip_verify };
         }),
       );
     }

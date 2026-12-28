@@ -41,6 +41,8 @@ pub struct HostRow {
     pub override_url: Option<String>,
     pub override_username: Option<String>,
     pub override_password: Option<String>,
+    pub override_ssh_destination: Option<String>,
+    pub override_ssh_port: Option<i64>,
     pub tls_skip_verify: i64,
     pub hostgroups: String,
     pub servicegroups: String,
@@ -122,7 +124,23 @@ impl HostRow {
             || self.target_id.is_some()
     }
 
-    pub fn target(&self, template: &str) -> Option<Target> {
+    pub fn override_ssh(
+        &self,
+        config: &crate::config::Config,
+    ) -> Option<crate::monit::client::Ssh> {
+        self.override_ssh_destination
+            .clone()
+            .filter(|d| !d.is_empty())
+            .map(|destination| crate::monit::client::Ssh {
+                destination,
+                port: self.override_ssh_port,
+                binary: config.ssh_binary.clone(),
+                identity_file: config.ssh_identity_file.clone(),
+                known_hosts_file: Some(config.known_hosts_file()),
+            })
+    }
+
+    pub fn target(&self, config: &crate::config::Config, template: &str) -> Option<Target> {
         let (username, password) = match self.override_username.as_deref().filter(|s| !s.is_empty())
         {
             Some(u) => (Some(u.to_owned()), self.override_password.clone()),
@@ -136,7 +154,7 @@ impl HostRow {
             username,
             password,
             tls_skip_verify: self.tls_skip_verify != 0,
-            ssh: None,
+            ssh: self.override_ssh(config),
         })
     }
 
@@ -589,7 +607,7 @@ pub async fn action_target(
     {
         return Ok(Some(t.client_target(config)));
     }
-    Ok(h.target(url_template))
+    Ok(h.target(config, url_template))
 }
 
 #[cfg(test)]

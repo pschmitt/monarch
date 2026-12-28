@@ -16,6 +16,9 @@
   let override_url = $state(initial.override_url ?? "");
   let override_username = $state(initial.override_username ?? "");
   let override_password = $state("");
+  let use_ssh = $state(!!initial.override_ssh);
+  let ssh_destination = $state(initial.override_ssh?.destination ?? "");
+  let ssh_port = $state<number | null>(initial.override_ssh?.port ?? null);
   let tls_skip_verify = $state(initial.tls_skip_verify);
   let ignored = $state(initial.ignored);
   let muted_forever = $state(initial.muted_until === "forever");
@@ -36,7 +39,12 @@
       };
       // Pulled hosts are reached through their connection; overrides only apply to push hosts.
       if (host.source !== "pull") {
-        Object.assign(patch, { override_url, override_username, tls_skip_verify });
+        Object.assign(patch, {
+          override_url,
+          override_username,
+          override_ssh: use_ssh && ssh_destination.trim() ? { destination: ssh_destination.trim(), port: ssh_port || null } : null,
+          tls_skip_verify,
+        });
         if (override_password) patch.override_password = override_password;
       }
       const h = await api.updateHost(host.id, patch);
@@ -156,12 +164,22 @@
         <div class="grid gap-3 rounded-xl border border-line bg-surface-2/50 p-3 text-xs sm:grid-cols-3">
           <div><div class="eyebrow">Reported httpd</div><div class="num mt-1 text-fg-2">{host.httpd ? `${host.httpd.ssl ? "https" : "http"}://${host.httpd.address ?? "?"}:${host.httpd.port ?? "?"}` : "not enabled"}</div></div>
           <div><div class="eyebrow">Credentials</div><div class="mt-1 text-fg-2">{host.has_reported_credentials ? "registered by Monit" : "not registered"}</div></div>
-          <div class="min-w-0"><div class="eyebrow">Effective URL</div><div class="num mt-1 truncate text-fg-2" title={host.monit_url ?? ""}>{host.monit_url ?? "—"}</div>{#if host.monit_url_source}<div class="mt-0.5 text-[11px] {host.monit_url_source === 'remote_addr' ? 'text-warn' : 'text-fg-3'}">{urlSourceLabel[host.monit_url_source]}</div>{/if}</div>
+          <div class="min-w-0">
+            <div class="eyebrow">Effective URL</div>
+            <div class="num mt-1 truncate text-fg-2" title={host.monit_url ?? ""}>{host.monit_url ?? "—"}</div>
+            {#if host.override_ssh}
+              <div class="num mt-0.5 truncate text-[11px] text-accent" title="ssh -W via {host.override_ssh.destination}">via ssh {host.override_ssh.destination}{host.override_ssh.port && host.override_ssh.port !== 22 ? `:${host.override_ssh.port}` : ""}</div>
+            {:else if host.monit_url_source}
+              <div class="mt-0.5 text-[11px] {host.monit_url_source === 'remote_addr' ? 'text-warn' : 'text-fg-3'}">{urlSourceLabel[host.monit_url_source]}</div>
+            {/if}
+          </div>
         </div>
         <div>
           <label class="label" for="url">URL override</label>
-          <input id="url" class="input num" placeholder="https://host.example.com:2812" bind:value={override_url} />
-          <p class="hint">Leave empty to use the <a class="underline" href="/settings/hosts">action URL template</a> or the reported address.</p>
+          <input id="url" class="input num" placeholder={use_ssh ? "http://127.0.0.1:2812" : "https://host.example.com:2812"} bind:value={override_url} />
+          <p class="hint">
+            {#if use_ssh}As seen from the SSH jump host (must be <code class="num">http://</code>).{:else}Leave empty to use the <a class="underline" href="/settings/hosts">action URL template</a> or the reported address.{/if}
+          </p>
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
@@ -172,6 +190,30 @@
             <label class="label" for="op">Password override</label>
             <input id="op" class="input" type="password" autocomplete="new-password" placeholder={host.has_override_password ? "•••••••• (unchanged)" : ""} bind:value={override_password} />
           </div>
+        </div>
+        <div class="rounded-xl border border-line {use_ssh ? 'bg-surface-2/40' : ''} transition-colors">
+          <label class="flex cursor-pointer items-center justify-between gap-4 px-4 py-3">
+            <span class="flex items-center gap-3">
+              <span class="flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong bg-surface-2 text-accent"><Terminal size={15} /></span>
+              <span>
+                <span class="block text-[13px] font-medium text-fg">Connect via SSH</span>
+                <span class="block text-xs text-fg-3">Tunnel actions through <code class="num">ssh -W</code> using Monarch's SSH key</span>
+              </span>
+            </span>
+            <Switch bind:checked={use_ssh} label="Connect via SSH" />
+          </label>
+          {#if use_ssh}
+            <div class="grid gap-3 border-t border-line px-4 py-3 sm:grid-cols-[minmax(0,1fr)_120px] animate-in">
+              <div>
+                <label class="label" for="hs-ssh-dest">Jump host</label>
+                <input id="hs-ssh-dest" class="input num" placeholder="user@jump.example.com" bind:value={ssh_destination} autocomplete="off" />
+              </div>
+              <div>
+                <label class="label" for="hs-ssh-port">Port</label>
+                <input id="hs-ssh-port" class="input num" type="number" min="1" max="65535" placeholder="22" bind:value={ssh_port} />
+              </div>
+            </div>
+          {/if}
         </div>
         <div class="flex items-center justify-between gap-4 rounded-xl border border-line px-4 py-3">
           <div>

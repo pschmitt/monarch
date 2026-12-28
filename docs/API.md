@@ -118,6 +118,7 @@ interface HostDetail extends HostSummary {
   override_url: string | null;
   override_username: string | null;
   has_override_password: boolean;
+  override_ssh: { destination: string; port: number | null } | null;
   has_reported_credentials: boolean;
   tls_skip_verify: boolean;
   servicegroups: Record<string, string[]>; // group name -> service names
@@ -126,7 +127,8 @@ interface HostDetail extends HostSummary {
 ```
 
 `PATCH /api/hosts/:id` (admin) body (all optional):
-`{"display_name","description","override_url","override_username","override_password","tls_skip_verify","muted_until","ignored"}`
+`{"display_name","description","override_url","override_username","override_password","override_ssh","tls_skip_verify","muted_until","ignored"}`
+where `override_ssh` is `{"destination","port"?}` or `null` (tunnels actions through `ssh -W` using Monarch's SSH key; requires an `http://` URL),
 and, for hosts without a Monit agent only, the platform fields `distro`, `os_name`,
 `os_release` (the kernel release), `os_version`, `machine`, `cpu_count`, `mem_total_kb`, `swap_total_kb`
 (see [check-ins](checkins.md#platform-of-agent-less-hosts); `400` if invalid, `409` for a host with an agent)
@@ -137,7 +139,7 @@ and, for hosts without a Monit agent only, the platform fields `distro`, `os_nam
 `GET /api/hosts/access` (admin) → one entry per host with how Monarch reaches
 its Monit HTTP interface: `id`, `hostname`, `display_name`, `online`, `source`,
 `target_id`, `httpd`, `remote_addr`, `monit_url`, `monit_url_source`,
-`override_url`, `override_username`, `has_override_password`,
+`override_url`, `override_username`, `has_override_password`, `override_ssh`,
 `has_reported_credentials`, `tls_skip_verify`, `replacement_of`, and
 `replacement_hostname`. The last two fields identify a host awaiting
 replacement confirmation; otherwise they are `null`.
